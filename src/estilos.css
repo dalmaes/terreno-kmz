@@ -110,3 +110,17 @@ button, input { font: inherit; color: inherit; }
 }
 
 .zona-mapa .maplibregl-ctrl-bottom-left, .zona-mapa .maplibregl-ctrl-bottom-right { margin-bottom: 24px; }
+
+/* botón "Proyectos" sobre el mapa */
+button.marca { border: 0; cursor: pointer; padding-left: 6px; }
+button.marca svg { width: 20px; height: 20px; color: var(--tinta); }
+
+/* lista de proyectos */
+.pagina { background: var(--papel); }
+.cabecera { padding: calc(20px + env(safe-area-inset-top)) 16px 8px; }
+.cabecera h1 { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.02em; }
+.cabecera p { margin: 2px 0 0; color: var(--suave); }
+.pagina > .cuerpo { padding: 0 16px; }
+.pagina .lista li.pendiente .utm { color: var(--aviso); font-weight: 700; }
+.pie { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--linea); }
+.pie .titulo { margin-bottom: 4px; }

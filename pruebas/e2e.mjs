@@ -16,7 +16,12 @@ try {
   const errores = []
   page.on('pageerror', (e) => errores.push(e.message))
   await page.addInitScript(() => { navigator.canShare = () => false })
+  page.on('dialog', (d) => d.accept())
   await page.goto('http://localhost:4177/')
+  await page.getByRole('heading', { name: 'Proyectos' }).waitFor()
+  await page.screenshot({ path: 'pruebas/salida/0-lista-vacia.png' })
+  await page.getByLabel('Nombre del proyecto nuevo').fill('Pozos norte')
+  await page.getByRole('button', { name: 'Crear proyecto' }).click()
   await page.waitForSelector('.maplibregl-canvas')
   await page.screenshot({ path: 'pruebas/salida/1-vacio.png' })
 
@@ -62,7 +67,7 @@ try {
   const tras = await page.locator('.lista li').count()
   console.log('filas tras quitar una:', tras)
 
-  await page.getByLabel('Nombre del KMZ').fill('Campaña: pozos/norte')
+  await page.getByLabel('Nombre del proyecto y del KMZ').fill('Campaña: pozos/norte')
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Compartir KMZ/ }).click()])
   console.log('archivo descargado:', dl.suggestedFilename())
   const p = 'pruebas/salida/prueba.kmz'; await dl.saveAs(p)
@@ -70,10 +75,24 @@ try {
   const kml = strFromU8(z['doc.kml'])
   console.log('archivos KMZ:', Object.keys(z).join(', '))
   console.log('nombres KML:', [...kml.matchAll(/<name>([^<]*)<\/name>/g)].map((m) => m[1]).join(' | '))
+  // --- persistencia: se cierra y se vuelve a abrir la app ---
+  await page.waitForTimeout(900) // el nombre se guarda 0,5 s después de escribirlo
+  await page.reload()
+  await page.waitForFunction(() => document.querySelectorAll('.punto').length === 2, null, { timeout: 15000 })
+  const nombreTras = await page.getByLabel('Nombre del proyecto y del KMZ').inputValue()
+  console.log('tras reabrir: puntos 2, nombre:', nombreTras)
+  await page.getByRole('button', { name: 'Volver a la lista de proyectos' }).click()
+  await page.getByRole('heading', { name: 'Proyectos' }).waitFor()
+  const fila = await page.locator('.lista li').first().innerText()
+  console.log('en la lista:', JSON.stringify(fila.replace(/\n+/g, ' | ')))
+  await page.screenshot({ path: 'pruebas/salida/4-lista.png' })
+  await page.locator('.lista .quitar').first().click()
+  await page.waitForFunction(() => document.querySelectorAll('.lista li').length === 0)
+  console.log('proyecto eliminado: la lista queda vacía')
   console.log('errores de página:', errores.length ? errores : 'ninguno')
   ok = filas === 3 && tras === 2 && activo === '3' && activo2 === '1' && /sin\.jpg.*SIN COORDENADAS/.test(log) && /sin\.jpg/.test(aviso) &&
     dl.suggestedFilename() === 'Campaña pozos norte.kmz' && /<name>Campaña: pozos\/norte<\/name>/.test(kml) &&
-    /<name>26-12-19 17\.34<\/name>/.test(kml) && Object.keys(z).length === 3 && !errores.length
+    /<name>26-12-19 17\.34<\/name>/.test(kml) && Object.keys(z).length === 3 && nombreTras === 'Campaña: pozos/norte' && /2 fotos · exportado/.test(fila) && !errores.length
 } finally {
   await browser.close()
   spawn('taskkill', ['/pid', String(srv.pid), '/t', '/f'], { shell: true, stdio: 'ignore' })

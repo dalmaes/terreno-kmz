@@ -1,0 +1,155 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, agregarFoto, quitarFoto, renombrarProyecto, marcarExportado, aKmz, type FotoDb, type Proyecto as ProyectoDb } from '../lib/db'
+import { leerExif } from '../lib/exif'
+import { armarKmz, type FotoKmz } from '../lib/kmz'
+import { reducirJpeg } from '../lib/imagen'
+import { nombreArchivoSeguro, nombrePorFecha } from '../lib/nombre'
+import { aUtm, textoUtmCorto } from '../lib/utm'
+import { Mapa } from '../Mapa'
+
+function useUrls(fotos: FotoKmz[]): string[] {
+  const urls = useMemo(
+    () => fotos.map((f) => (f.jpeg.length > 4 ? URL.createObjectURL(new Blob([f.jpeg as BlobPart], { type: 'image/jpeg' })) : '')),
+    [fotos],
+  )
+  useEffect(() => () => urls.forEach((u) => u && URL.revokeObjectURL(u)), [urls])
+  return urls
+}
+
+const Volver = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M15 5l-7 7 7 7" />
+  </svg>
+)
+
+export function Proyecto({ id }: { id: number }) {
+  const proyecto = useLiveQuery(async () => (await db.proyectos.get(id)) ?? null, [id])
+  const filas = useLiveQuery(() => db.fotos.where('proyectoId').equals(id).sortBy('id'), [id])
+  useEffect(() => { if (proyecto === null) location.hash = '#/' }, [proyecto])
+  useEffect(() => { localStorage.setItem('ultimoProyecto', String(id)) }, [id])
+  if (!proyecto || !filas) return <div className="app" aria-busy="true" />
+  return <Cargado proyecto={proyecto} filas={filas} />
+}
+
+function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] }) {
+  const id = proyecto.id!
+  const [nombre, setNombre] = useState(proyecto.nombre)
+  const [seleccion, setSeleccion] = useState<number | null>(null)
+  const [avisos, setAvisos] = useState<string[]>([])
+  const [procesando, setProcesando] = useState<string | null>(null)
+  const [log, setLog] = useState<string[]>([])
+  const fotos = useMemo(() => filas.map(aKmz), [filas])
+  const urls = useUrls(fotos)
+  const itemes = useRef<(HTMLLIElement | null)[]>([])
+  const add = (s: string) => setLog((l) => [...l, s])
+
+  // el nombre se guarda solo, medio segundo después de dejar de escribir
+  useEffect(() => {
+    const t = nombre.trim()
+    if (!t || t === proyecto.nombre) return
+    const h = setTimeout(() => { renombrarProyecto(id, t) }, 500)
+    return () => clearTimeout(h)
+  }, [nombre]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (seleccion != null) itemes.current[seleccion]?.scrollIntoView({ block: 'nearest' })
+  }, [seleccion])
+
+  async function importar(e: React.ChangeEvent<HTMLInputElement>) {
+    const archivos = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    const sinUbicacion: string[] = []
+    setAvisos([])
+    for (const [i, f] of archivos.entries()) {
+      setProcesando(`Procesando foto ${i + 1} de ${archivos.length}…`)
+      const d = await leerExif(f)
+      add(`${f.name} (${(f.size / 1e6).toFixed(1)} MB): ` + (d.lat != null ? `lat ${d.lat.toFixed(6)} lon ${d.lon!.toFixed(6)} alt ${d.altitud ?? '-'} rumbo ${d.rumbo ?? '-'}` : 'SIN COORDENADAS'))
+      if (d.lat == null) { sinUbicacion.push(f.name); continue }
+      const jpeg = await reducirJpeg(f)
+      add(`  reducida a ${(jpeg.length / 1e6).toFixed(2)} MB`)
+      const fecha = d.fecha ?? new Date(f.lastModified)
+      await agregarFoto(id, nombrePorFecha(fecha), { fecha: fecha.getTime(), lat: d.lat, lon: d.lon!, altitud: d.altitud, rumbo: d.rumbo, precision: null, jpeg })
+    }
+    setProcesando(null)
+    if (sinUbicacion.length) {
+      setAvisos([`${sinUbicacion.length === 1 ? 'Una foto no tiene' : sinUbicacion.length + ' fotos no tienen'} ubicación y no se agregó: ${sinUbicacion.join(', ')}.`])
+    }
+  }
+
+  async function quitar(i: number) {
+    const f = filas[i]
+    if (!confirm(`¿Quitar la foto ${f.nombre} del proyecto? El original sigue en tu galería.`)) return
+    setSeleccion(null)
+    await quitarFoto(f.id!)
+  }
+
+  const respaldo = `Proyecto ${nombrePorFecha(new Date()).slice(0, 8)}`
+
+  async function compartir() {
+    const titulo = nombre.trim() || respaldo
+    if (nombre.trim()) await renombrarProyecto(id, nombre.trim()) // guarda el nombre antes de exportar
+    const archivoNombre = nombreArchivoSeguro(titulo, respaldo)
+    const kmz = armarKmz(titulo, fotos)
+    const archivo = new File([kmz as BlobPart], `${archivoNombre}.kmz`, { type: 'application/vnd.google-earth.kmz' })
+    const ok = !!navigator.canShare?.({ files: [archivo] })
+    add('canShare(.kmz): ' + ok)
+    if (ok) {
+      try { await navigator.share({ files: [archivo], title: archivoNombre }); add('Compartido'); await marcarExportado(id) }
+      catch (er) { add('share: ' + (er as Error).message) }
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = archivo.name; a.click()
+      add('Descargado (sin Web Share)'); await marcarExportado(id)
+    }
+  }
+
+  const hay = fotos.length > 0
+  return (
+    <div className="app">
+      <div className="zona-mapa">
+        <Mapa fotos={fotos} urls={urls} seleccion={seleccion} onSeleccion={setSeleccion} />
+        <button className="marca" onClick={() => { location.hash = '#/' }} aria-label="Volver a la lista de proyectos"><Volver />Proyectos</button>
+      </div>
+
+      <main className="hoja">
+        <label className="titulo">
+          <span>Nombre del proyecto y del KMZ</span>
+          <input value={nombre} onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!nombre.trim()) setNombre(proyecto.nombre) }} placeholder={respaldo} enterKeyHint="done" autoComplete="off" />
+        </label>
+
+        <div className="cuerpo">
+          {avisos.map((a) => <p key={a} className="aviso" role="status">{a}</p>)}
+          {!hay && <p className="vacio">Agrega fotos de la galería y aparecen en el mapa con su ubicación.</p>}
+          {hay && (
+            <ul className="lista">
+              {fotos.map((f, i) => (
+                <li key={filas[i].id} ref={(el) => { itemes.current[i] = el }} className={i === seleccion ? 'activa' : ''}>
+                  <button className="fila" onClick={() => setSeleccion(i)} aria-pressed={i === seleccion}>
+                    {urls[i] ? <img src={urls[i]} alt="" /> : <span className="num">{i + 1}</span>}
+                    <span className="txt">
+                      <span className="nombre">{i + 1}. {f.nombre}</span>
+                      <span className="utm">{textoUtmCorto(aUtm(f.lat, f.lon))}</span>
+                    </span>
+                  </button>
+                  <button className="quitar" onClick={() => quitar(i)} aria-label={`Quitar foto ${f.nombre}`}>×</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <details className="detalles">
+            <summary>Registro de la prueba</summary>
+            <pre data-testid="registro">{log.join('\n')}</pre>
+          </details>
+        </div>
+
+        <div className="acciones">
+          <label className={'btn ' + (hay ? '' : 'principal')} aria-disabled={!!procesando}>
+            {procesando ?? 'Agregar fotos'}
+            <input type="file" accept="image/*" multiple className="oculto" onChange={importar} disabled={!!procesando} />
+          </label>
+          {hay && <button className="btn principal" onClick={compartir}>Compartir KMZ ({fotos.length})</button>}
+        </div>
+      </main>
+    </div>
+  )
+}
