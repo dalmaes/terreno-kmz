@@ -4,6 +4,7 @@ import { leerExif } from './lib/exif'
 import { sellarFoto } from './lib/sello'
 import { armarKmz, FotoKmz } from './lib/kmz'
 import { reducirJpeg } from './lib/imagen'
+import { nombrePorFecha, nombreUnico } from './lib/nombre'
 
 type Pos = { lat: number; lon: number; altitud: number | null; precision: number; t: number }
 
@@ -22,7 +23,8 @@ function App() {
       if (d.lat != null) {
         const jpeg = await reducirJpeg(f)
         add(`  reducida a ${(jpeg.length / 1e6).toFixed(2)} MB`)
-        setFotos((x) => [...x, { nombre: f.name, fecha: d.fecha ?? new Date(f.lastModified), lat: d.lat!, lon: d.lon!, altitud: d.altitud, rumbo: d.rumbo, jpeg }])
+        const fecha = d.fecha ?? new Date(f.lastModified)
+        setFotos((x) => [...x, { nombre: nombreUnico(nombrePorFecha(fecha), x.map((y) => y.nombre)), fecha, lat: d.lat!, lon: d.lon!, altitud: d.altitud, rumbo: d.rumbo, jpeg }])
       }
     }
   }
@@ -51,7 +53,8 @@ function App() {
     if (!p) return add('Sin posición GPS todavía')
     const b = await sellarFoto(v, v.videoWidth, v.videoHeight, { fecha: new Date(), lat: p.lat, lon: p.lon, altitud: p.altitud, precision: p.precision, rumbo })
     const jpeg = new Uint8Array(await b.arrayBuffer())
-    setFotos((x) => [...x, { nombre: `Foto ${x.length + 1}`, fecha: new Date(), lat: p.lat, lon: p.lon, altitud: p.altitud, precision: p.precision, rumbo, jpeg }])
+    const ahora = new Date()
+    setFotos((x) => [...x, { nombre: nombreUnico(nombrePorFecha(ahora), x.map((y) => y.nombre)), fecha: ahora, lat: p.lat, lon: p.lon, altitud: p.altitud, precision: p.precision, rumbo, jpeg }])
     add(`Foto sellada ${(jpeg.length / 1e6).toFixed(2)} MB, precisión ±${Math.round(p.precision)} m, edad GPS ${Math.round((Date.now() - p.t) / 1000)} s`)
   }
   async function compartir() {
