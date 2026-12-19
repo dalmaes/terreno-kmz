@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { leerExif } from './lib/exif'
 import { sellarFoto } from './lib/sello'
 import { armarKmz, FotoKmz } from './lib/kmz'
+import { reducirJpeg } from './lib/imagen'
 
 type Pos = { lat: number; lon: number; altitud: number | null; precision: number; t: number }
 
@@ -18,7 +19,11 @@ function App() {
     for (const f of Array.from(e.target.files ?? [])) {
       const d = await leerExif(f)
       add(`${f.name} (${(f.size / 1e6).toFixed(1)} MB): ` + (d.lat != null ? `lat ${d.lat.toFixed(6)} lon ${d.lon!.toFixed(6)} alt ${d.altitud ?? '-'} rumbo ${d.rumbo ?? '-'}` : 'SIN COORDENADAS'))
-      if (d.lat != null) setFotos((x) => [...x, { nombre: f.name, fecha: d.fecha ?? new Date(f.lastModified), lat: d.lat!, lon: d.lon!, altitud: d.altitud, rumbo: d.rumbo, jpeg: new Uint8Array([]) }])
+      if (d.lat != null) {
+        const jpeg = await reducirJpeg(f)
+        add(`  reducida a ${(jpeg.length / 1e6).toFixed(2)} MB`)
+        setFotos((x) => [...x, { nombre: f.name, fecha: d.fecha ?? new Date(f.lastModified), lat: d.lat!, lon: d.lon!, altitud: d.altitud, rumbo: d.rumbo, jpeg }])
+      }
     }
   }
   async function activar() {
