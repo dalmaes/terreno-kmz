@@ -12,3 +12,16 @@ export function nombreUnico(base: string, usados: string[]): string {
   while (usados.includes(`${base} (${i})`)) i++
   return `${base} (${i})`
 }
+
+/** Nombre de archivo seguro (Windows, Android e iOS): sin \ / : * ? " < > | ni caracteres de control, sin punto final, máx. 80. */
+export function nombreArchivoSeguro(nombre: string, respaldo: string): string {
+  const limpio = nombre
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\\/:*?"<>|\u0000-\u001F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '')
+    .slice(0, 80)
+    .trim()
+  return limpio || respaldo
+}

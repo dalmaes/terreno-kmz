@@ -38,14 +38,16 @@ try {
   await page.waitForSelector('.maplibregl-popup img', { timeout: 5000 })
   const popup = await page.locator('.maplibregl-popup').innerText()
   console.log('popup:', JSON.stringify(popup))
+  await page.getByPlaceholder(/Terreno/).fill('Campaña: pozos/norte')
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByText('2. Generar').click()])
+  console.log('archivo descargado:', dl.suggestedFilename())
   const p = 'pruebas/salida/prueba.kmz'; fs.mkdirSync('pruebas/salida', { recursive: true }); await dl.saveAs(p)
   const z = unzipSync(new Uint8Array(fs.readFileSync(p)))
   const kml = strFromU8(z['doc.kml'])
   console.log('archivos KMZ:', Object.keys(z).join(', '))
   console.log('nombres KML:', [...kml.matchAll(/<name>([^<]*)<\/name>/g)].map((m) => m[1]).join(' | '))
   console.log('errores de página:', errores.length ? errores : 'ninguno')
-  ok = nombres === 2 && /<name>26-12-08 20\.39<\/name>/.test(kml) && Object.keys(z).length === 3 && !errores.length
+  ok = nombres === 2 && dl.suggestedFilename() === 'Campaña pozos norte.kmz' && /<name>Campaña: pozos\/norte<\/name>/.test(kml) && /<name>26-12-08 20\.39<\/name>/.test(kml) && Object.keys(z).length === 3 && !errores.length
 } finally {
   await browser.close()
   spawn('taskkill', ['/pid', String(srv.pid), '/t', '/f'], { shell: true, stdio: 'ignore' })

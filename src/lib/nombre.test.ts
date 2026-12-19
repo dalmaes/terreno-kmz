@@ -12,3 +12,18 @@ describe('nombre por fecha', () => {
     expect(nombreUnico('a', ['a', 'a (2)'])).toBe('a (3)')
   })
 })
+
+import { nombreArchivoSeguro } from './nombre'
+describe('nombre de archivo', () => {
+  it('limpia caracteres no permitidos y conserva tildes', () => {
+    expect(nombreArchivoSeguro('  Campaña: Pozos/Norte?  ', 'x')).toBe('Campaña Pozos Norte')
+    expect(nombreArchivoSeguro('informe.', 'x')).toBe('informe')
+  })
+  it('usa el respaldo si queda vacío', () => {
+    expect(nombreArchivoSeguro('  ***  ', 'Terreno 26-12-19')).toBe('Terreno 26-12-19')
+    expect(nombreArchivoSeguro('', 'r')).toBe('r')
+  })
+  it('limita el largo', () => {
+    expect(nombreArchivoSeguro('a'.repeat(200), 'x').length).toBe(80)
+  })
+})
