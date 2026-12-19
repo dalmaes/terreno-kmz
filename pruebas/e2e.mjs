@@ -1,53 +1,79 @@
-// Prueba de navegador: cargar fotos con GPS y comprobar mapa y KMZ. Uso: node pruebas/e2e.mjs
+// Prueba de navegador: cargar fotos con GPS, mapa, lista, KMZ y capturas. Uso: node pruebas/e2e.mjs
 import { chromium } from 'playwright-core'
 import piexif from 'piexifjs'
 import { spawn } from 'node:child_process'
 import { unzipSync, strFromU8 } from 'fflate'
 import fs from 'node:fs'
 
+fs.mkdirSync('pruebas/salida', { recursive: true })
 const srv = spawn('npx', ['vite', 'preview', '--port', '4177', '--strictPort'], { shell: true, stdio: 'ignore' })
 await new Promise((r) => setTimeout(r, 4000))
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })
 let ok = false
 try {
-  const ctx = await browser.newContext({ acceptDownloads: true })
+  const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   const page = await ctx.newPage()
   const errores = []
   page.on('pageerror', (e) => errores.push(e.message))
   await page.addInitScript(() => { navigator.canShare = () => false })
   await page.goto('http://localhost:4177/')
-  const base = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 400, 300); return c.toDataURL('image/jpeg', 0.8) })
+  await page.waitForSelector('.maplibregl-canvas')
+  await page.screenshot({ path: 'pruebas/salida/1-vacio.png' })
+
+  const base = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 600; c.height = 450; const g = c.getContext('2d')
+    const gr = g.createLinearGradient(0, 0, 600, 450); gr.addColorStop(0, '#6b8f71'); gr.addColorStop(1, '#c9b27c'); g.fillStyle = gr; g.fillRect(0, 0, 600, 450)
+    return c.toDataURL('image/jpeg', 0.8)
+  })
   const mk = (lat, lon, fecha) => {
     const g = { [piexif.GPSIFD.GPSLatitudeRef]: lat < 0 ? 'S' : 'N', [piexif.GPSIFD.GPSLatitude]: piexif.GPSHelper.degToDmsRational(Math.abs(lat)), [piexif.GPSIFD.GPSLongitudeRef]: lon < 0 ? 'W' : 'E', [piexif.GPSIFD.GPSLongitude]: piexif.GPSHelper.degToDmsRational(Math.abs(lon)) }
-    const x = { [piexif.ExifIFD.DateTimeOriginal]: fecha }
-    const s = piexif.insert(piexif.dump({ '0th': {}, Exif: x, GPS: g }), base)
+    const s = piexif.insert(piexif.dump({ '0th': {}, Exif: { [piexif.ExifIFD.DateTimeOriginal]: fecha }, GPS: g }), base)
     return Buffer.from(s.split(',')[1], 'base64')
   }
-  const archivos = [
-    { name: 'a.jpg', mimeType: 'image/jpeg', buffer: mk(-36.822014, -73.027428, '2026:12:08 20:39:15') },
-    { name: 'b.jpg', mimeType: 'image/jpeg', buffer: mk(-36.785053, -73.019111, '2026:12:08 20:39:15') },
-    { name: 'sin.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(base.split(',')[1], 'base64') },
-  ]
-  await page.setInputFiles('input[type=file]', archivos)
-  await page.waitForFunction(() => document.querySelectorAll('.maplibregl-marker').length === 2, null, { timeout: 15000 })
-  const log = await page.locator('pre').innerText()
-  console.log(log)
-  const nombres = await page.evaluate(() => [...document.querySelectorAll('.maplibregl-marker')].length)
-  console.log('marcadores:', nombres, '| sin coordenadas avisado:', /sin\.jpg.*SIN COORDENADAS/.test(log))
-  await page.locator('.maplibregl-marker').first().click()
+  const jpg = (name, buffer) => ({ name, mimeType: 'image/jpeg', buffer })
+  await page.setInputFiles('input[type=file]', [
+    jpg('a.jpg', mk(-36.822014, -73.027428, '2026:12:08 20:39:15')),
+    jpg('b.jpg', mk(-36.815328, -73.0318, '2026:12:08 20:39:15')),
+    jpg('c.jpg', mk(-36.785053, -73.019111, '2026:12:19 17:34:02')),
+    jpg('sin.jpg', Buffer.from(base.split(',')[1], 'base64')),
+  ])
+  await page.waitForFunction(() => document.querySelectorAll('.punto').length === 3, null, { timeout: 20000 })
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'pruebas/salida/2-fotos.png' })
+
+  const log = await page.getByTestId('registro').textContent()
+  const aviso = await page.locator('.aviso').innerText()
+  console.log('aviso:', aviso)
+  const filas = await page.locator('.lista li').count()
+  console.log('puntos:', await page.locator('.punto').count(), '| filas:', filas)
+
+  await page.locator('.lista .fila').nth(2).click()
   await page.waitForSelector('.maplibregl-popup img', { timeout: 5000 })
-  const popup = await page.locator('.maplibregl-popup').innerText()
-  console.log('popup:', JSON.stringify(popup))
-  await page.getByPlaceholder(/Terreno/).fill('Campaña: pozos/norte')
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByText('2. Generar').click()])
+  await page.waitForTimeout(800)
+  const activo = await page.locator('.punto.activo').innerText()
+  console.log('al tocar la fila 3 se resalta el punto:', activo)
+  await page.screenshot({ path: 'pruebas/salida/3-seleccion.png' })
+  await page.locator('.punto').first().evaluate((el) => el.click())
+  await page.waitForTimeout(600)
+  const activo2 = await page.locator('.punto.activo').innerText()
+  console.log('al tocar el punto 1 se resalta:', activo2)
+
+  await page.locator('.lista .quitar').nth(1).click()
+  const tras = await page.locator('.lista li').count()
+  console.log('filas tras quitar una:', tras)
+
+  await page.getByLabel('Nombre del KMZ').fill('Campaña: pozos/norte')
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Compartir KMZ/ }).click()])
   console.log('archivo descargado:', dl.suggestedFilename())
-  const p = 'pruebas/salida/prueba.kmz'; fs.mkdirSync('pruebas/salida', { recursive: true }); await dl.saveAs(p)
+  const p = 'pruebas/salida/prueba.kmz'; await dl.saveAs(p)
   const z = unzipSync(new Uint8Array(fs.readFileSync(p)))
   const kml = strFromU8(z['doc.kml'])
   console.log('archivos KMZ:', Object.keys(z).join(', '))
   console.log('nombres KML:', [...kml.matchAll(/<name>([^<]*)<\/name>/g)].map((m) => m[1]).join(' | '))
   console.log('errores de página:', errores.length ? errores : 'ninguno')
-  ok = nombres === 2 && dl.suggestedFilename() === 'Campaña pozos norte.kmz' && /<name>Campaña: pozos\/norte<\/name>/.test(kml) && /<name>26-12-08 20\.39<\/name>/.test(kml) && Object.keys(z).length === 3 && !errores.length
+  ok = filas === 3 && tras === 2 && activo === '3' && activo2 === '1' && /sin\.jpg.*SIN COORDENADAS/.test(log) && /sin\.jpg/.test(aviso) &&
+    dl.suggestedFilename() === 'Campaña pozos norte.kmz' && /<name>Campaña: pozos\/norte<\/name>/.test(kml) &&
+    /<name>26-12-19 17\.34<\/name>/.test(kml) && Object.keys(z).length === 3 && !errores.length
 } finally {
   await browser.close()
   spawn('taskkill', ['/pid', String(srv.pid), '/t', '/f'], { shell: true, stdio: 'ignore' })

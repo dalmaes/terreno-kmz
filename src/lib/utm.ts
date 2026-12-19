@@ -22,3 +22,8 @@ export function aUtm(lat: number, lon: number): Utm {
 export function textoUtm(u: Utm): string {
   return `${u.huso}${u.hemisferio} E ${Math.round(u.este)} N ${Math.round(u.norte)} (WGS84)`
 }
+
+/** Versión corta para listas: "18S 675930 E 5923056 N". */
+export function textoUtmCorto(u: Utm): string {
+  return `${u.huso}${u.hemisferio} ${Math.round(u.este)} E ${Math.round(u.norte)} N`
+}

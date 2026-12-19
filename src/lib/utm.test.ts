@@ -18,3 +18,10 @@ describe('UTM', () => {
     expect(aUtm(-40, -73).huso).toBe(18)
   })
 })
+
+import { textoUtmCorto } from './utm'
+describe('UTM corto', () => {
+  it('formato para listas', () => {
+    expect(textoUtmCorto(aUtm(-36.822014, -73.027428))).toMatch(/^18S \d{6} E \d{7} N$/)
+  })
+})
