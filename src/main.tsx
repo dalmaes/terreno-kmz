@@ -7,7 +7,7 @@ import { Proyectos } from './pantallas/Proyectos'
 import { Proyecto } from './pantallas/Proyecto'
 import { Mapas } from './pantallas/Mapas'
 
-type Ruta = { pantalla: 'proyectos' } | { pantalla: 'mapas' } | { pantalla: 'proyecto'; id: number }
+type Ruta = { pantalla: 'proyectos' } | { pantalla: 'mapas'; id: number } | { pantalla: 'proyecto'; id: number }
 
 function useRuta(): Ruta {
   const [hash, setHash] = useState(location.hash)
@@ -16,15 +16,17 @@ function useRuta(): Ruta {
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
+  const mm = hash.match(/^#\/p\/(\d+)\/mapas$/)
+  if (mm) return { pantalla: 'mapas', id: Number(mm[1]) }
   const m = hash.match(/^#\/p\/(\d+)$/)
   if (m) return { pantalla: 'proyecto', id: Number(m[1]) }
-  return hash === '#/mapas' ? { pantalla: 'mapas' } : { pantalla: 'proyectos' }
+  return { pantalla: 'proyectos' }
 }
 
 function App() {
   const r = useRuta()
   if (r.pantalla === 'proyecto') return <Proyecto id={r.id} />
-  return r.pantalla === 'mapas' ? <Mapas /> : <Proyectos />
+  return r.pantalla === 'mapas' ? <Mapas proyectoId={r.id} /> : <Proyectos />
 }
 
 // al abrir la app sin ruta, se vuelve al último proyecto (si todavía existe)

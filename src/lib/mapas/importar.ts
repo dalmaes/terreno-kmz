@@ -2,7 +2,7 @@ import { agregarMapa, type MapaDb } from '../db'
 import { leerGeoTiff } from './geotiff'
 import { leerImagenesKml } from './kml'
 
-type Nuevo = Omit<MapaDb, 'id' | 'creado' | 'visible'>
+type Nuevo = Omit<MapaDb, 'id' | 'proyectoId' | 'creado' | 'visible'>
 
 const MAX_LADO_IMAGEN = 4096
 const sinExtension = (n: string) => n.replace(/\.[^.]+$/, '')
@@ -63,8 +63,8 @@ export async function leerMapas(archivo: File): Promise<Nuevo[]> {
   throw new Error('Formato no soportado. Acepto GeoTIFF (.tif, .tiff), GeoPDF (.pdf) y KMZ o KML con imágenes.')
 }
 
-export async function importarMapas(archivo: File): Promise<string[]> {
+export async function importarMapas(archivo: File, proyectoId: number): Promise<string[]> {
   const nuevos = await leerMapas(archivo)
-  for (const n of nuevos) await agregarMapa(n)
+  for (const n of nuevos) await agregarMapa(proyectoId, n)
   return nuevos.map((n) => n.nombre)
 }

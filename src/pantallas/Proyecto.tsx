@@ -47,7 +47,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
   const [log, setLog] = useState<string[]>([])
   const fotos = useMemo(() => filas.map(aKmz), [filas])
   const urls = useUrls(fotos)
-  const mapasVisibles = useLiveQuery(() => db.mapas.filter((m) => m.visible).toArray())
+  const mapasVisibles = useLiveQuery(() => db.mapas.where('proyectoId').equals(id).filter((m) => m.visible).toArray(), [id])
   const capas = useMemo<CapaMapa[]>(
     () => (mapasVisibles ?? []).map((m) => ({ id: m.id!, url: URL.createObjectURL(new Blob([m.imagen as BlobPart], { type: m.mime })), esquinas: m.esquinas })),
     [mapasVisibles],
@@ -127,7 +127,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
         <Mapa fotos={fotos} urls={urls} mapas={capas} enfocar={enfocar} seleccion={seleccion} onSeleccion={setSeleccion} />
         <div className="barra">
           <button className="chip" onClick={() => { location.hash = '#/' }} aria-label="Volver a la lista de proyectos"><Volver />Proyectos</button>
-          <button className="chip" onClick={() => { location.hash = '#/mapas' }} aria-label="Mapas de fondo"><Capas />Mapas</button>
+          <button className="chip" onClick={() => { location.hash = `#/p/${id}/mapas` }} aria-label="Mapas de fondo"><Capas />Mapas</button>
         </div>
       </div>
 

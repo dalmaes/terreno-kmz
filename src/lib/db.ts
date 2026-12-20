@@ -26,9 +26,10 @@ export interface FotoDb {
   jpeg: Uint8Array
 }
 
-/** Mapa raster georreferenciado que se ve como fondo, también sin señal. */
+/** Mapa raster georreferenciado de un proyecto, se ve como fondo también sin señal. */
 export interface MapaDb {
   id?: number
+  proyectoId: number
   nombre: string
   origen: string
   creado: number
@@ -41,7 +42,7 @@ export interface MapaDb {
   alto: number
 }
 
-class Bd extends Dexie {
+export class Bd extends Dexie {
   proyectos!: Table<Proyecto, number>
   fotos!: Table<FotoDb, number>
   mapas!: Table<MapaDb, number>
@@ -55,6 +56,19 @@ class Bd extends Dexie {
       proyectos: '++id,actualizado',
       fotos: '++id,proyectoId,[proyectoId+nombre]',
       mapas: '++id,creado',
+    })
+    // v3: los mapas pasan de globales a por proyecto
+    this.version(3).stores({
+      proyectos: '++id,actualizado',
+      fotos: '++id,proyectoId,[proyectoId+nombre]',
+      mapas: '++id,creado,proyectoId',
+    }).upgrade(async (tx) => {
+      // los mapas que ya existían eran de todos: quedan en el proyecto más reciente (sin proyectos, no hay dónde ponerlos)
+      const proyectos = await tx.table('proyectos').orderBy('actualizado').reverse().limit(1).toArray()
+      const destino = proyectos[0]?.id as number | undefined
+      const mapas = tx.table('mapas')
+      if (destino === undefined) await mapas.clear()
+      else await mapas.toCollection().modify({ proyectoId: destino })
     })
   }
 }
@@ -73,8 +87,9 @@ export async function renombrarProyecto(id: number, nombre: string): Promise<voi
 }
 
 export async function borrarProyecto(id: number): Promise<void> {
-  await db.transaction('rw', db.fotos, db.proyectos, async () => {
+  await db.transaction('rw', db.fotos, db.mapas, db.proyectos, async () => {
     await db.fotos.where('proyectoId').equals(id).delete()
+    await db.mapas.where('proyectoId').equals(id).delete()
     await db.proyectos.delete(id)
   })
 }
@@ -114,8 +129,8 @@ export function estadoExport(p: Proyecto, fotos: number): EstadoExport {
   return p.exportado >= p.actualizado ? 'al-dia' : 'pendiente'
 }
 
-export async function agregarMapa(m: Omit<MapaDb, 'id' | 'creado' | 'visible'>): Promise<number> {
-  return db.mapas.add({ ...m, creado: Date.now(), visible: true })
+export async function agregarMapa(proyectoId: number, m: Omit<MapaDb, 'id' | 'proyectoId' | 'creado' | 'visible'>): Promise<number> {
+  return db.mapas.add({ ...m, proyectoId, creado: Date.now(), visible: true })
 }
 export async function cambiarVisibilidad(id: number, visible: boolean): Promise<void> {
   await db.mapas.update(id, { visible })

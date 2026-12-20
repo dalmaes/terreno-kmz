@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, borrarMapa, cambiarVisibilidad } from '../lib/db'
 import { importarMapas } from '../lib/mapas/importar'
 
 const mb = (n: number) => (n / 1e6 < 0.1 ? '<0,1' : (n / 1e6).toFixed(1).replace('.', ',')) + ' MB'
 
-export function Mapas() {
-  const lista = useLiveQuery(() => db.mapas.orderBy('creado').reverse().toArray())
+export function Mapas({ proyectoId }: { proyectoId: number }) {
+  const proyecto = useLiveQuery(async () => (await db.proyectos.get(proyectoId)) ?? null, [proyectoId])
+  useEffect(() => { if (proyecto === null) location.hash = '#/' }, [proyecto])
+  const lista = useLiveQuery(() => db.mapas.where('proyectoId').equals(proyectoId).sortBy('creado').then((l) => l.reverse()), [proyectoId])
   const [procesando, setProcesando] = useState<string | null>(null)
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
 
@@ -17,7 +19,7 @@ export function Mapas() {
     const agregados: string[] = []
     for (const a of archivos) {
       setProcesando(a.name.toLowerCase().endsWith('.pdf') ? `Dibujando ${a.name}… puede tardar` : `Leyendo ${a.name}…`)
-      try { agregados.push(...(await importarMapas(a))) }
+      try { agregados.push(...(await importarMapas(a, proyectoId))) }
       catch (er) { setMensaje({ tipo: 'error', texto: `${a.name}: ${(er as Error).message}` }); setProcesando(null); return }
     }
     setProcesando(null)
@@ -25,11 +27,9 @@ export function Mapas() {
   }
 
   async function irAlMapa(id: number) {
-    const ultimo = Number(localStorage.getItem('ultimoProyecto'))
-    if (!ultimo || !(await db.proyectos.get(ultimo))) { setMensaje({ tipo: 'error', texto: 'Abre o crea un proyecto para ver el mapa.' }); return }
     await cambiarVisibilidad(id, true)
     sessionStorage.setItem('enfocar', String(id))
-    location.hash = `#/p/${ultimo}`
+    location.hash = `#/p/${proyectoId}`
   }
 
   async function quitar(id: number, nombre: string) {
@@ -39,12 +39,12 @@ export function Mapas() {
   return (
     <div className="app pagina">
       <header className="cabecera">
-        <button className="volver" onClick={() => (history.length > 1 ? history.back() : (location.hash = '#/'))} aria-label="Volver">
+        <button className="volver" onClick={() => { location.hash = `#/p/${proyectoId}` }} aria-label="Volver al proyecto">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           Volver
         </button>
         <h1>Mapas</h1>
-        <p>Imágenes georreferenciadas de fondo. Se guardan en este teléfono y se ven sin señal.</p>
+        <p>{proyecto ? `Proyecto «${proyecto.nombre}». ` : ''}Imágenes georreferenciadas de fondo, solo de este proyecto. Se guardan en este teléfono y se ven sin señal.</p>
       </header>
 
       <div className="cuerpo">
