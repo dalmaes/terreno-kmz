@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect, beforeEach } from 'vitest'
 import Dexie from 'dexie'
-import { Bd, db, agregarMapa, cambiarVisibilidad, borrarMapa, crearProyecto, renombrarProyecto, borrarProyecto, agregarFoto, quitarFoto, marcarExportado, estadoExport } from './db'
+import { Bd, db, agregarMapa, cambiarVisibilidad, borrarMapa, crearProyecto, renombrarProyecto, borrarProyecto, agregarFoto, vaciarFotos, quitarFoto, marcarExportado, estadoExport } from './db'
 
 const foto = { fecha: 1, lat: -33, lon: -70, altitud: null, rumbo: null, precision: null, jpeg: new Uint8Array([1, 2, 3]) }
 
@@ -60,6 +60,26 @@ describe('proyectos guardados', () => {
     expect(estadoExport((await db.proyectos.get(a))!, 2)).toBe('pendiente')
     await quitarFoto(id)
     expect((await db.fotos.where('proyectoId').equals(a).count())).toBe(1)
+  })
+})
+
+describe('vaciar fotos', () => {
+  it('borra solo las fotos del proyecto y deja proyecto y mapas', async () => {
+    const a = await crearProyecto('A'), b = await crearProyecto('B')
+    await agregarFoto(a, 'x', foto); await agregarFoto(a, 'y', foto); await agregarFoto(b, 'x', foto)
+    await agregarMapa(a, { nombre: 'Zona', origen: 'x', esquinas: [[0, 0], [1, 0], [1, -1], [0, -1]], imagen: new Uint8Array([1]), mime: 'image/png', ancho: 1, alto: 1 })
+    await vaciarFotos(a)
+    expect(await db.fotos.where('proyectoId').equals(a).count()).toBe(0)
+    expect(await db.fotos.where('proyectoId').equals(b).count()).toBe(1)
+    expect(await db.proyectos.get(a)).toBeTruthy()
+    expect(await db.mapas.where('proyectoId').equals(a).count()).toBe(1)
+  })
+  it('un proyecto vaciado no figura con cambios sin exportar', async () => {
+    const a = await crearProyecto('A')
+    await agregarFoto(a, 'x', foto)
+    await marcarExportado(a)
+    await vaciarFotos(a)
+    expect(estadoExport((await db.proyectos.get(a))!, 0)).toBe('al-dia')
   })
 })
 

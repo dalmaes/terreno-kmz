@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, borrarMapa, cambiarVisibilidad } from '../lib/db'
+import { ir } from '../ruta'
 import { importarMapas } from '../lib/mapas/importar'
 
 const mb = (n: number) => (n / 1e6 < 0.1 ? '<0,1' : (n / 1e6).toFixed(1).replace('.', ',')) + ' MB'
 
 export function Mapas({ proyectoId }: { proyectoId: number }) {
   const proyecto = useLiveQuery(async () => (await db.proyectos.get(proyectoId)) ?? null, [proyectoId])
-  useEffect(() => { if (proyecto === null) location.hash = '#/' }, [proyecto])
+  useEffect(() => { if (proyecto === null) ir('#/') }, [proyecto])
   const lista = useLiveQuery(() => db.mapas.where('proyectoId').equals(proyectoId).sortBy('creado').then((l) => l.reverse()), [proyectoId])
   const [procesando, setProcesando] = useState<string | null>(null)
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
@@ -29,7 +30,7 @@ export function Mapas({ proyectoId }: { proyectoId: number }) {
   async function irAlMapa(id: number) {
     await cambiarVisibilidad(id, true)
     sessionStorage.setItem('enfocar', String(id))
-    location.hash = `#/p/${proyectoId}`
+    ir(`#/p/${proyectoId}`)
   }
 
   async function quitar(id: number, nombre: string) {
@@ -39,7 +40,7 @@ export function Mapas({ proyectoId }: { proyectoId: number }) {
   return (
     <div className="app pagina">
       <header className="cabecera">
-        <button className="volver" onClick={() => { location.hash = `#/p/${proyectoId}` }} aria-label="Volver al proyecto">
+        <button className="volver" onClick={() => ir(`#/p/${proyectoId}`)} aria-label="Volver al proyecto">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           Volver
         </button>

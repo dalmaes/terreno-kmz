@@ -87,13 +87,37 @@ try {
   const fila = await page.locator('.lista li').first().innerText()
   console.log('en la lista:', JSON.stringify(fila.replace(/\n+/g, ' | ')))
   await page.screenshot({ path: 'pruebas/salida/4-lista.png' })
+  // --- navegación solo con botones: no se acumula historial, así que deslizar hacia atrás no cambia de pantalla ---
+  const hist0 = await page.evaluate(() => history.length)
+  await page.locator('.lista .fila').first().click()
+  await page.waitForSelector('.maplibregl-canvas')
+  await page.getByRole('button', { name: 'Mapas de fondo' }).click()
+  await page.getByRole('heading', { name: 'Mapas' }).waitFor()
+  await page.getByRole('button', { name: 'Volver al proyecto' }).click()
+  await page.waitForSelector('.maplibregl-canvas')
+  const hist1 = await page.evaluate(() => history.length)
+  console.log('entradas de historial antes y después de navegar:', hist0, '->', hist1)
+  // --- borrar todas las fotos: el proyecto queda, vacío ---
+  await page.getByRole('button', { name: 'Borrar todas' }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.punto').length === 0 && document.querySelectorAll('.lista li').length === 0)
+  const nombreTrasVaciar = await page.getByLabel('Nombre del proyecto y del KMZ').inputValue()
+  const hayCompartir = await page.getByRole('button', { name: /Compartir KMZ/ }).count()
+  await page.reload()
+  await page.getByLabel('Nombre del proyecto y del KMZ').waitFor()
+  const trasReabrir = await page.locator('.lista li').count()
+  console.log('tras borrar todas: nombre', nombreTrasVaciar, '| botón compartir:', hayCompartir, '| fotos tras reabrir:', trasReabrir)
+  await page.getByRole('button', { name: 'Volver a la lista de proyectos' }).click()
+  await page.getByRole('heading', { name: 'Proyectos' }).waitFor()
+  const filaVacia = await page.locator('.lista li').first().innerText()
+  console.log('en la lista tras vaciar:', JSON.stringify(filaVacia.replace(/\n+/g, ' | ')))
   await page.locator('.lista .quitar').first().click()
   await page.waitForFunction(() => document.querySelectorAll('.lista li').length === 0)
   console.log('proyecto eliminado: la lista queda vacía')
   console.log('errores de página:', errores.length ? errores : 'ninguno')
   ok = filas === 3 && tras === 2 && activo === '3' && activo2 === '1' && /sin\.jpg.*SIN COORDENADAS/.test(log) && /sin\.jpg/.test(aviso) &&
     dl.suggestedFilename() === 'Campaña pozos norte.kmz' && /<name>Campaña: pozos\/norte<\/name>/.test(kml) &&
-    /<name>26-12-19 17\.34<\/name>/.test(kml) && Object.keys(z).length === 3 && nombreTras === 'Campaña: pozos/norte' && /2 fotos · exportado/.test(fila) && !errores.length
+    /<name>26-12-19 17\.34<\/name>/.test(kml) && Object.keys(z).length === 3 && nombreTras === 'Campaña: pozos/norte' && /2 fotos · exportado/.test(fila) && !errores.length &&
+    hist1 === hist0 && nombreTrasVaciar === 'Campaña: pozos/norte' && hayCompartir === 0 && trasReabrir === 0 && /^Campaña: pozos\/norte\n0 fotos|0 fotos/.test(filaVacia)
 } finally {
   await browser.close()
   spawn('taskkill', ['/pid', String(srv.pid), '/t', '/f'], { shell: true, stdio: 'ignore' })

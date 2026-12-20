@@ -18,7 +18,9 @@ body {
   background: var(--papel);
   -webkit-text-size-adjust: 100%;
   overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
+html { overscroll-behavior: none; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--agua); outline-offset: 2px; }
 
@@ -118,8 +120,10 @@ button, input { font: inherit; color: inherit; }
   display: flex; align-items: center; gap: 6px; border: 0; cursor: pointer;
   padding: 8px 14px 8px 8px; border-radius: 999px;
   background: var(--papel); color: var(--tinta); font-weight: 800; font-size: 16px;
-  box-shadow: 0 2px 10px rgba(20, 40, 60, 0.22);
+  border: 1px solid var(--linea);
 }
+.resumen { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 2px; color: var(--suave); font-size: 15px; }
+.peligro { min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--aviso); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .chip svg { width: 20px; height: 20px; }
 .enlace { margin-top: 8px; padding: 8px 0; border: 0; background: none; color: var(--agua); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .volver { display: flex; align-items: center; gap: 2px; margin: 0 0 8px -6px; padding: 8px 8px 8px 0; border: 0; background: none; font-weight: 800; cursor: pointer; }

@@ -114,6 +114,14 @@ export async function quitarFoto(id: number): Promise<void> {
   })
 }
 
+/** Borra todas las fotos del proyecto (por ejemplo para empezar el KMZ del día siguiente). Conserva el proyecto y sus mapas. */
+export async function vaciarFotos(proyectoId: number): Promise<void> {
+  await db.transaction('rw', db.fotos, db.proyectos, async () => {
+    await db.fotos.where('proyectoId').equals(proyectoId).delete()
+    await db.proyectos.update(proyectoId, { actualizado: Date.now() })
+  })
+}
+
 export async function marcarExportado(id: number): Promise<void> {
   const t = Date.now()
   await db.proyectos.update(id, { exportado: t })
@@ -125,7 +133,8 @@ export function aKmz(f: FotoDb): FotoKmz {
 
 export type EstadoExport = 'nunca' | 'pendiente' | 'al-dia'
 export function estadoExport(p: Proyecto, fotos: number): EstadoExport {
-  if (!p.exportado) return fotos === 0 ? 'al-dia' : 'nunca'
+  if (fotos === 0) return 'al-dia' // sin fotos no hay nada que exportar
+  if (!p.exportado) return 'nunca'
   return p.exportado >= p.actualizado ? 'al-dia' : 'pendiente'
 }
 

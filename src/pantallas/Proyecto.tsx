@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, agregarFoto, quitarFoto, renombrarProyecto, marcarExportado, aKmz, type FotoDb, type Proyecto as ProyectoDb } from '../lib/db'
+import { db, agregarFoto, vaciarFotos, estadoExport, quitarFoto, renombrarProyecto, marcarExportado, aKmz, type FotoDb, type Proyecto as ProyectoDb } from '../lib/db'
 import { leerExif } from '../lib/exif'
 import { armarKmz, type FotoKmz } from '../lib/kmz'
 import { reducirJpeg } from '../lib/imagen'
 import { nombreArchivoSeguro, nombrePorFecha } from '../lib/nombre'
 import { aUtm, textoUtmCorto } from '../lib/utm'
+import { ir } from '../ruta'
 import { Mapa, type CapaMapa } from '../Mapa'
 
 function useUrls(fotos: FotoKmz[]): string[] {
@@ -32,7 +33,7 @@ const Volver = () => (
 export function Proyecto({ id }: { id: number }) {
   const proyecto = useLiveQuery(async () => (await db.proyectos.get(id)) ?? null, [id])
   const filas = useLiveQuery(() => db.fotos.where('proyectoId').equals(id).sortBy('id'), [id])
-  useEffect(() => { if (proyecto === null) location.hash = '#/' }, [proyecto])
+  useEffect(() => { if (proyecto === null) ir('#/') }, [proyecto])
   useEffect(() => { localStorage.setItem('ultimoProyecto', String(id)) }, [id])
   if (!proyecto || !filas) return <div className="app" aria-busy="true" />
   return <Cargado proyecto={proyecto} filas={filas} />
@@ -78,6 +79,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
     e.target.value = ''
     const sinUbicacion: string[] = []
     setAvisos([])
+    try {
     for (const [i, f] of archivos.entries()) {
       setProcesando(`Procesando foto ${i + 1} de ${archivos.length}…`)
       const d = await leerExif(f)
@@ -88,7 +90,12 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
       const fecha = d.fecha ?? new Date(f.lastModified)
       await agregarFoto(id, nombrePorFecha(fecha), { fecha: fecha.getTime(), lat: d.lat, lon: d.lon!, altitud: d.altitud, rumbo: d.rumbo, precision: null, jpeg })
     }
-    setProcesando(null)
+    } catch (er) {
+      setAvisos([`No se pudo guardar una foto: ${(er as Error).message}. Revisa el espacio libre del teléfono.`])
+      return
+    } finally {
+      setProcesando(null)
+    }
     if (sinUbicacion.length) {
       setAvisos([`${sinUbicacion.length === 1 ? 'Una foto no tiene' : sinUbicacion.length + ' fotos no tienen'} ubicación y no se agregó: ${sinUbicacion.join(', ')}.`])
     }
@@ -99,6 +106,14 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
     if (!confirm(`¿Quitar la foto ${f.nombre} del proyecto? El original sigue en tu galería.`)) return
     setSeleccion(null)
     await quitarFoto(f.id!)
+  }
+
+  async function vaciar() {
+    const n = fotos.length
+    const aviso = estadoExport(proyecto, n) !== 'al-dia' ? 'Todavía no compartes el KMZ con estas fotos. ' : ''
+    if (!confirm(`${aviso}¿Borrar las ${n} fotos del proyecto «${proyecto.nombre}»? El nombre y los mapas de fondo se mantienen. Las originales siguen en tu galería.`)) return
+    setSeleccion(null)
+    await vaciarFotos(id)
   }
 
   const respaldo = `Proyecto ${nombrePorFecha(new Date()).slice(0, 8)}`
@@ -126,8 +141,8 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
       <div className="zona-mapa">
         <Mapa fotos={fotos} urls={urls} mapas={capas} enfocar={enfocar} seleccion={seleccion} onSeleccion={setSeleccion} />
         <div className="barra">
-          <button className="chip" onClick={() => { location.hash = '#/' }} aria-label="Volver a la lista de proyectos"><Volver />Proyectos</button>
-          <button className="chip" onClick={() => { location.hash = `#/p/${id}/mapas` }} aria-label="Mapas de fondo"><Capas />Mapas</button>
+          <button className="chip" onClick={() => ir('#/')} aria-label="Volver a la lista de proyectos"><Volver />Proyectos</button>
+          <button className="chip" onClick={() => ir(`#/p/${id}/mapas`)} aria-label="Mapas de fondo"><Capas />Mapas</button>
         </div>
       </div>
 
@@ -136,6 +151,10 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
           <span>Nombre del proyecto y del KMZ</span>
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!nombre.trim()) setNombre(proyecto.nombre) }} placeholder={respaldo} enterKeyHint="done" autoComplete="off" />
         </label>
+
+        {hay && (
+          <div className="resumen"><span>{fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</span><button className="peligro" onClick={vaciar}>Borrar todas</button></div>
+        )}
 
         <div className="cuerpo">
           {avisos.map((a) => <p key={a} className="aviso" role="status">{a}</p>)}

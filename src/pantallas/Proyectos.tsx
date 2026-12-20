@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, crearProyecto, borrarProyecto, estadoExport } from '../lib/db'
+import { ir } from '../ruta'
 import { nombrePorFecha } from '../lib/nombre'
 
-export const abrir = (id: number) => { location.hash = `#/p/${id}` }
+export const abrir = (id: number) => ir(`#/p/${id}`)
+
+const instalada = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 
 function textoEstado(e: ReturnType<typeof estadoExport>, exportado?: number): string {
   if (e === 'nunca') return 'sin exportar'
@@ -35,10 +38,11 @@ export function Proyectos() {
     <div className="app pagina">
       <header className="cabecera">
         <h1>Proyectos</h1>
-        <p>Se guardan en este teléfono.</p>
+        <p>Se guardan en este teléfono hasta que tú los borres.</p>
       </header>
 
       <div className="cuerpo">
+        {!instalada() && <p className="aviso" role="note">Para que el teléfono no borre tus proyectos, instala la app: en iPhone, Compartir › Agregar a inicio; en Android, menú ⋮ › Instalar app.</p>}
         {lista && lista.length === 0 && <p className="vacio">Crea un proyecto para empezar a agregar fotos. Cada proyecto genera un KMZ.</p>}
         <ul className="lista">
           {lista?.map(({ p, n }) => {
