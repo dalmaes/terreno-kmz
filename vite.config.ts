@@ -9,8 +9,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Terreno KMZ',
-        short_name: 'Terreno',
+        name: 'Foto a kmz',
+        short_name: 'Foto a kmz',
         display: 'standalone',
         start_url: './',
         background_color: '#0b2447',
