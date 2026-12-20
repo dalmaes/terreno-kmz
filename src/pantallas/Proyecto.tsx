@@ -237,7 +237,6 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
             aria-expanded={!contraida}
             onClick={(e) => { if (e.detail === 0) alternar() }} // con teclado; con el dedo lo resuelve el área de arriba
           >
-            <span className="agarre" />
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </button>
           <p className="mini">{nombre.trim() || respaldo} · {fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</p>
