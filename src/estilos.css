@@ -47,7 +47,7 @@ button, input { font: inherit; color: inherit; }
   background: var(--papel); border-radius: 22px 22px 0 0;
   margin-top: -22px; position: relative; z-index: 3;
   box-shadow: 0 -6px 24px rgba(20, 40, 60, 0.16);
-  padding: 18px 16px 0;
+  padding: 0 16px 0;
 }
 .cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
@@ -125,6 +125,26 @@ button, input { font: inherit; color: inherit; }
 }
 .resumen { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 2px; color: var(--suave); font-size: 15px; }
 .peligro { min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--aviso); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.herramientas { position: absolute; z-index: 2; top: 84px; right: 10px; display: grid; gap: 8px; }
+.boton-mapa {
+  width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--linea); border-radius: 50%;
+  background: var(--papel); color: var(--tinta); cursor: pointer;
+}
+.boton-mapa svg { width: 24px; height: 24px; }
+.boton-mapa.encendido { background: #1d6fe0; border-color: #1d6fe0; color: #fff; }
+.estado-gps {
+  position: absolute; z-index: 2; top: 62px; left: 10px; right: 64px; margin: 0; padding: 6px 12px; border-radius: 12px;
+  background: var(--papel); border: 1px solid var(--linea); font-size: 15px; font-weight: 700; width: fit-content; max-width: calc(100% - 74px);
+}
+.yo { width: 20px; height: 20px; border-radius: 50%; background: #1d6fe0; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(20, 40, 60, 0.35); }
+.manilla {
+  display: block; width: calc(100% + 32px); height: 28px; margin: 0 -16px; padding: 0; border: 0; background: none;
+  cursor: pointer; touch-action: none; flex: none;
+}
+.manilla span { display: block; width: 44px; height: 5px; margin: 11px auto 0; border-radius: 3px; background: var(--linea); }
+.mini { display: none; margin: 0; padding: 0 0 calc(14px + env(safe-area-inset-bottom)); font-weight: 800; }
+.hoja.contraida > :not(.manilla):not(.mini) { display: none; }
+.hoja.contraida .mini { display: block; }
 .chip svg { width: 20px; height: 20px; }
 .enlace { margin-top: 8px; padding: 8px 0; border: 0; background: none; color: var(--agua); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .volver { display: flex; align-items: center; gap: 2px; margin: 0 0 8px -6px; padding: 8px 8px 8px 0; border: 0; background: none; font-weight: 800; cursor: pointer; }

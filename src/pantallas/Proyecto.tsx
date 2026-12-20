@@ -7,6 +7,7 @@ import { reducirJpeg } from '../lib/imagen'
 import { nombreArchivoSeguro, nombrePorFecha } from '../lib/nombre'
 import { aUtm, textoUtmCorto } from '../lib/utm'
 import { ir } from '../ruta'
+import { useUbicacion } from '../useUbicacion'
 import { Mapa, type CapaMapa } from '../Mapa'
 
 function useUrls(fotos: FotoKmz[]): string[] {
@@ -29,6 +30,9 @@ const Volver = () => (
     <path d="M15 5l-7 7 7 7" />
   </svg>
 )
+
+const Ubicacion = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor" /><circle cx="12" cy="12" r="8" /><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" /></svg>
+const Centrar = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 11.5 20 4l-7.5 16-2-6.5z" /></svg>
 
 export function Proyecto({ id }: { id: number }) {
   const proyecto = useLiveQuery(async () => (await db.proyectos.get(id)) ?? null, [id])
@@ -59,6 +63,10 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
     sessionStorage.removeItem('enfocar')
     return v ? Number(v) : null
   })
+  const gps = useUbicacion()
+  const [contraida, setContraida] = useState(() => sessionStorage.getItem('panelContraido') === '1')
+  const arrastre = useRef<number | null>(null)
+  const fijarPanel = (c: boolean) => { setContraida(c); sessionStorage.setItem('panelContraido', c ? '1' : '0') }
   const itemes = useRef<(HTMLLIElement | null)[]>([])
   const add = (s: string) => setLog((l) => [...l, s])
 
@@ -139,14 +147,43 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
   return (
     <div className="app">
       <div className="zona-mapa">
-        <Mapa fotos={fotos} urls={urls} mapas={capas} enfocar={enfocar} seleccion={seleccion} onSeleccion={setSeleccion} />
+        <Mapa fotos={fotos} urls={urls} mapas={capas} enfocar={enfocar} seleccion={seleccion} onSeleccion={setSeleccion} ubicacion={gps.pos} centrar={gps.centrar} />
         <div className="barra">
           <button className="chip" onClick={() => ir('#/')} aria-label="Volver a la lista de proyectos"><Volver />Proyectos</button>
           <button className="chip" onClick={() => ir(`#/p/${id}/mapas`)} aria-label="Mapas de fondo"><Capas />Mapas</button>
         </div>
+        <div className="herramientas">
+          <button className={'boton-mapa' + (gps.estado !== 'apagada' ? ' encendido' : '')} onClick={gps.estado === 'apagada' || gps.estado === 'denegada' || gps.estado === 'no-disponible' ? gps.activar : gps.detener} aria-pressed={gps.estado === 'buscando' || gps.estado === 'activa' || gps.estado === 'sin-senal'} aria-label="Mostrar mi ubicación"><Ubicacion /></button>
+          {gps.estado === 'activa' && <button className="boton-mapa" onClick={gps.pedirCentrar} aria-label="Centrar el mapa en mí"><Centrar /></button>}
+        </div>
+        {(gps.estado === 'buscando' || gps.estado === 'sin-senal' || gps.estado === 'denegada' || gps.estado === 'no-disponible') && (
+          <p className="estado-gps" role="status">{
+            gps.estado === 'buscando' ? 'Buscando señal GPS…' :
+            gps.estado === 'sin-senal' ? 'Sin señal GPS por ahora' :
+            gps.estado === 'denegada' ? 'No hay permiso de ubicación. Permítelo en los ajustes del teléfono.' :
+            'Este navegador no tiene ubicación.'}</p>
+        )}
       </div>
 
-      <main className="hoja">
+      <main className={'hoja' + (contraida ? ' contraida' : '')}>
+        <button
+          className="manilla"
+          aria-label={contraida ? 'Abrir el panel de fotos' : 'Contraer el panel de fotos'}
+          aria-expanded={!contraida}
+          onPointerDown={(e) => { arrastre.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId) }}
+          onPointerCancel={() => { arrastre.current = null }}
+          onPointerUp={(e) => {
+            const y0 = arrastre.current
+            arrastre.current = null
+            if (y0 == null) return
+            const dy = e.clientY - y0
+            if (dy > 24) fijarPanel(true)
+            else if (dy < -24) fijarPanel(false)
+            else if (Math.abs(dy) <= 10) fijarPanel(!contraida) // un toque
+          }}
+          onClick={(e) => { if (e.detail === 0) fijarPanel(!contraida) }} // con teclado
+        ><span /></button>
+        <p className="mini">{nombre.trim() || respaldo} · {fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</p>
         <label className="titulo">
           <span>Nombre del proyecto y del KMZ</span>
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!nombre.trim()) setNombre(proyecto.nombre) }} placeholder={respaldo} enterKeyHint="done" autoComplete="off" />

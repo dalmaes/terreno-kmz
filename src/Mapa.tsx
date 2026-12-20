@@ -1,9 +1,14 @@
 import { useEffect, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FotoKmz } from './lib/kmz'
 import { aUtm, textoUtmCorto } from './lib/utm'
 import { limites, type Esquinas } from './lib/mapas/crs'
+import type { Posicion } from './useUbicacion'
+
+// MapLibre 6 no encuentra solo su worker al empaquetarlo con Vite; sin él fallan las capas GeoJSON (como el círculo de precisión)
+maplibregl.setWorkerUrl(workerUrl)
 
 export interface CapaMapa { id: number; url: string; esquinas: Esquinas }
 
@@ -34,9 +39,20 @@ interface Props {
   enfocar: number | null
   seleccion: number | null
   onSeleccion: (i: number | null) => void
+  /** posición de la persona (GPS) o null si está apagada */
+  ubicacion: Posicion | null
+  /** cada vez que sube, el mapa se centra en la ubicación */
+  centrar: number
 }
 
-export function Mapa({ fotos, urls, mapas, enfocar, seleccion, onSeleccion }: Props) {
+/** Polígono aproximado de un círculo de radio r metros, para dibujar la precisión del GPS. */
+function circulo(lat: number, lon: number, r: number) {
+  const dLat = r / 111320, dLon = r / (111320 * Math.cos((lat * Math.PI) / 180))
+  const anillo = Array.from({ length: 49 }, (_, i) => { const a = (i / 48) * 2 * Math.PI; return [lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)] })
+  return { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [anillo] } }
+}
+
+export function Mapa({ fotos, urls, mapas, enfocar, seleccion, onSeleccion, ubicacion, centrar }: Props) {
   const cont = useRef<HTMLDivElement>(null)
   const mapa = useRef<maplibregl.Map | null>(null)
   const marcas = useRef<{ marca: maplibregl.Marker; el: HTMLElement }[]>([])
@@ -52,12 +68,17 @@ export function Mapa({ fotos, urls, mapas, enfocar, seleccion, onSeleccion }: Pr
   const ajusteInicialMapas = useRef(false)
   const estiloListo = useRef(false) // isStyleLoaded() de MapLibre da falso mientras baja teselas, así que se anota aparte
   const aplicarMapas = useRef<() => void>(() => {})
+  const aplicarYo = useRef<() => void>(() => {})
+  const yo = useRef<maplibregl.Marker | null>(null)
+  const ubic = useRef(ubicacion)
+  ubic.current = ubicacion
 
   useEffect(() => {
     const m = new maplibregl.Map({ container: cont.current!, style: estilo, center: [-70.65, -33.45], zoom: 3, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
-    m.on('style.load', () => { estiloListo.current = true; aplicarMapas.current() })
+    m.on('style.load', () => { estiloListo.current = true; aplicarMapas.current(); aplicarYo.current() })
+    m.on('error', (e) => console.error('mapa:', e.error?.message ?? e))
     m.on('click', () => cb.current(null))
     // si la hoja de abajo cambia de tamaño, se vuelven a encuadrar las fotos
     m.on('resize', () => { if (sel.current == null && foco.current == null && !movio.current) ajustar.current(0) })
@@ -128,6 +149,47 @@ export function Mapa({ fotos, urls, mapas, enfocar, seleccion, onSeleccion }: Pr
     aplicarMapas.current = aplicar
     if (estiloListo.current) aplicar()
   }, [mapas, fotos.length])
+
+  // ubicación de la persona: punto azul y círculo de precisión
+  useEffect(() => {
+    const m = mapa.current
+    if (!m) return
+    const aplicar = () => {
+      const u = ubic.current
+      if (!u) {
+        yo.current?.remove(); yo.current = null
+        if (m.getLayer('yo-relleno')) m.removeLayer('yo-relleno')
+        if (m.getLayer('yo-borde')) m.removeLayer('yo-borde')
+        if (m.getSource('yo')) m.removeSource('yo')
+        return
+      }
+      if (!yo.current) {
+        const el = document.createElement('div')
+        el.className = 'yo'
+        el.setAttribute('role', 'img')
+        el.setAttribute('aria-label', 'Tu ubicación')
+        yo.current = new maplibregl.Marker({ element: el }).setLngLat([u.lon, u.lat]).addTo(m)
+      } else yo.current.setLngLat([u.lon, u.lat])
+      const datos = circulo(u.lat, u.lon, Math.max(u.precision, 1))
+      const fuente = m.getSource('yo') as maplibregl.GeoJSONSource | undefined
+      if (fuente) fuente.setData(datos)
+      else {
+        m.addSource('yo', { type: 'geojson', data: datos })
+        m.addLayer({ id: 'yo-relleno', type: 'fill', source: 'yo', paint: { 'fill-color': '#1d6fe0', 'fill-opacity': 0.14 } })
+        m.addLayer({ id: 'yo-borde', type: 'line', source: 'yo', paint: { 'line-color': '#1d6fe0', 'line-opacity': 0.5, 'line-width': 1.5 } })
+      }
+    }
+    aplicarYo.current = aplicar
+    if (estiloListo.current) aplicar()
+  }, [ubicacion])
+
+  // botón «Centrar en mí» (y primera posición): lleva el mapa a la persona, sin seguirla después
+  useEffect(() => {
+    const m = mapa.current, u = ubic.current
+    if (!m || !u || centrar === 0) return
+    movio.current = true
+    m.easeTo({ center: [u.lon, u.lat], zoom: Math.max(m.getZoom(), 16), duration: sinMovimiento() ? 0 : 500 })
+  }, [centrar])
 
   // foto elegida: resalta, abre su ficha y centra
   useEffect(() => {
