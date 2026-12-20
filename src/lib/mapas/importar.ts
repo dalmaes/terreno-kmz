@@ -46,6 +46,11 @@ export async function leerMapas(archivo: File): Promise<Nuevo[]> {
     const reducido = t.ancho < t.anchoOriginal ? ` (reducido de ${t.anchoOriginal}×${t.altoOriginal})` : ''
     return [{ nombre: base, origen: `GeoTIFF EPSG:${t.epsg}${reducido}`, esquinas: t.esquinas, imagen: await rgbAJpeg(t.rgb, t.ancho, t.alto), mime: 'image/jpeg', ancho: t.ancho, alto: t.alto }]
   }
+  if (ext === 'pdf') {
+    const { leerMapaPdf } = await import('./pdf') // librerías pesadas: solo se cargan al usar un PDF
+    const r = await leerMapaPdf(new Uint8Array(await archivo.arrayBuffer()))
+    return [{ nombre: base, origen: r.origen, esquinas: r.esquinas, imagen: r.jpeg, mime: 'image/jpeg', ancho: r.ancho, alto: r.alto }]
+  }
   if (ext === 'kmz' || ext === 'kml') {
     const imgs = leerImagenesKml(new Uint8Array(await archivo.arrayBuffer()), ext === 'kmz')
     const salida: Nuevo[] = []
@@ -55,7 +60,7 @@ export async function leerMapas(archivo: File): Promise<Nuevo[]> {
     }
     return salida
   }
-  throw new Error('Formato no soportado. Por ahora acepto GeoTIFF (.tif, .tiff) y KMZ o KML con imágenes.')
+  throw new Error('Formato no soportado. Acepto GeoTIFF (.tif, .tiff), GeoPDF (.pdf) y KMZ o KML con imágenes.')
 }
 
 export async function importarMapas(archivo: File): Promise<string[]> {

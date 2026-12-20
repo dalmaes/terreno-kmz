@@ -3,6 +3,8 @@ import { chromium } from 'playwright-core'
 import piexif from 'piexifjs'
 import { writeArrayBuffer } from 'geotiff'
 import { zipSync, strToU8 } from 'fflate'
+import { PDFDocument, PDFName, PDFString, rgb } from 'pdf-lib'
+import proj4 from 'proj4'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 
@@ -17,17 +19,39 @@ function utmRef(latD, lonD, lon0D) {
 }
 
 // busca los bordes del cuadrado magenta en la fila y la columna del punto y devuelve su centro
-const escanear = (page, b64, cx, cy) => page.evaluate(async ({ b64, cx, cy }) => {
+const escanear = (page, b64, cx, cy, color = 'magenta') => page.evaluate(async ({ b64, cx, cy, color }) => {
   const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode()
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0)
-  const mg = (d) => d[0] > 200 && d[1] < 60 && d[2] > 200
+  const mg = color === 'amarillo' ? (d) => d[0] > 200 && d[1] > 200 && d[2] < 60 : (d) => d[0] > 200 && d[1] < 60 && d[2] > 200
+  let rojos = 0
+  for (let py = 0; py < im.height; py += 2) for (let px = 0; px < im.width; px += 2) { const d = x.getImageData(px, py, 1, 1).data; if (d[0] > 240 && d[1] < 40 && d[2] < 40) rojos++ }
   const lim = (puntos) => { const v = puntos.filter(([px, py]) => mg(x.getImageData(px, py, 1, 1).data)); return v.length ? v : null }
   const fila = lim(Array.from({ length: im.width }, (_, i) => [i, Math.round(cy)]))
   const col = lim(Array.from({ length: im.height }, (_, i) => [Math.round(cx), i]))
   if (!fila || !col) return null
   const xs = fila.map((p) => p[0]), ys = col.map((p) => p[1])
-  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, ancho: Math.max(...xs) - Math.min(...xs), alto: Math.max(...ys) - Math.min(...ys) }
-}, { b64, cx, cy })
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, ancho: Math.max(...xs) - Math.min(...xs), alto: Math.max(...ys) - Math.min(...ys), rojos }
+}, { b64, cx, cy, color })
+
+/** GeoPDF de prueba armado según la especificación Adobe (ISO 32000). */
+async function crearGeoPdf(modo = 'ok') {
+  const [Ep, Np] = utmRef(LAT, LON, -75)
+  const E0 = Ep - 3500, N0 = Np - 2500 // recuadro de 7 x 5 km con la foto al centro; 10 m por punto PDF
+  const U18 = '+proj=utm +zone=18 +south +datum=WGS84 +units=m +no_defs'
+  const gps = (e, n) => { const [lon, lat] = proj4(U18, 'EPSG:4326', [e, n]); return [lat, lon] }
+  const doc = await PDFDocument.create()
+  const pag = doc.addPage([800, 600])
+  pag.drawRectangle({ x: 0, y: 0, width: 800, height: 600, color: rgb(1, 0, 0) })
+  pag.drawRectangle({ x: 50, y: 50, width: 700, height: 500, color: rgb(0.24, 0.24, 0.24) })
+  const px = 50 + (Ep - E0) / 10, py = 50 + (Np - N0) / 10
+  pag.drawRectangle({ x: px - 80, y: py - 80, width: 160, height: 160, color: rgb(1, 1, 0) })
+  const c = doc.context
+  const gcs = modo === 'psad' ? c.obj({ Type: 'PROJCS', EPSG: 24879 }) : c.obj({ Type: 'PROJCS', EPSG: 32718, WKT: PDFString.of('PROJCS["WGS 84 / UTM zone 18S"]') })
+  const medida = c.obj({ Type: 'Measure', Subtype: 'GEO', GPTS: [...gps(E0, N0), ...gps(E0 + 7000, N0), ...gps(E0 + 7000, N0 + 5000), ...gps(E0, N0 + 5000)], LPTS: [0, 0, 1, 0, 1, 1, 0, 1], GCS: gcs })
+  pag.node.set(PDFName.of('VP'), c.obj([c.obj({ Type: 'Viewport', BBox: [50, 50, 750, 550], Measure: medida })]))
+  return Buffer.from(await doc.save())
+}
+async function sinGeorefPdf() { const d = await PDFDocument.create(); d.addPage(); return Buffer.from(await d.save()) }
 
 const LAT = -36.822014, LON = -73.027428
 const [E0, N0] = utmRef(LAT, LON, -75)
@@ -126,6 +150,30 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.lista li').length === 1)
   chequeo('quitar un mapa lo elimina de la lista', true)
 
+  // GeoPDF: recuadro gris con un cuadrado amarillo sobre la foto; el margen rojo queda fuera del recuadro y no debe verse
+  await page.setInputFiles('input[type=file]', [{ name: 'cuadro.pdf', mimeType: 'application/pdf', buffer: await crearGeoPdf() }])
+  await page.waitForFunction(() => document.querySelectorAll('.lista li').length === 2, null, { timeout: 90000 })
+  const filaPdf = (await page.locator('.lista li').first().innerText()).replace(/\n+/g, ' | ')
+  chequeo('el GeoPDF se agrega a la lista', /cuadro/.test(filaPdf) && /GeoPDF EPSG:32718/.test(filaPdf), filaPdf)
+  await page.getByRole('button', { name: /Ir al mapa cuadro/ }).click()
+  await page.waitForSelector('.punto')
+  await page.waitForTimeout(3500)
+  const cp = await page.locator('.punto').boundingBox()
+  const shotP = await page.screenshot({ path: 'pruebas/salida/mapas-pdf.png' })
+  const rp = await escanear(page, shotP.toString('base64'), cp.x + cp.width / 2, cp.y + cp.height / 2, 'amarillo')
+  chequeo('el cuadrado amarillo del GeoPDF se ve en el mapa', !!rp && rp.ancho > 15, JSON.stringify(rp))
+  chequeo('el centro del cuadrado del PDF coincide con el punto de la foto (±3 px)', !!rp && Math.abs(rp.x - (cp.x + cp.width / 2)) <= 3 && Math.abs(rp.y - (cp.y + cp.height / 2)) <= 3, `punto (${(cp.x + cp.width / 2).toFixed(1)}, ${(cp.y + cp.height / 2).toFixed(1)}) cuadrado (${rp?.x}, ${rp?.y})`)
+  chequeo('el margen rojo fuera del recuadro del mapa no aparece', rp?.rojos === 0, `píxeles rojos: ${rp?.rojos}`)
+  await page.getByRole('button', { name: 'Mapas' }).click()
+  await page.getByRole('heading', { name: 'Mapas' }).waitFor()
+  for (const [nombre, archivo, esperado] of [['PDF sin georreferencia', await sinGeorefPdf(), /no está georreferenciado/], ['PDF con PSAD56', await crearGeoPdf('psad'), /PSAD56|EPSG:24879/]]) {
+    await page.setInputFiles('input[type=file]', [{ name: 'x.pdf', mimeType: 'application/pdf', buffer: archivo }])
+    const t = await page.getByRole('alert').innerText()
+    chequeo(`${nombre}: se rechaza con explicación`, esperado.test(t), t)
+  }
+  await page.getByRole('button', { name: /Quitar mapa cuadro/ }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.lista li').length === 1)
+
   // sin conexión: el mapa sigue ahí
   await page.getByRole('button', { name: /Ir al mapa zona/ }).click()
   await page.waitForSelector('.punto')
@@ -140,6 +188,12 @@ try {
   chequeo('sin conexión y tras reabrir, el mapa sigue en su lugar (centro a ±3 px del punto)', !!r2 && Math.abs(r2.x - cx2) <= 3 && Math.abs(r2.y - cy2) <= 3, `punto (${cx2.toFixed(1)}, ${cy2.toFixed(1)}) cuadrado ${JSON.stringify(r2)}`)
   const medida = r2 ? r2.ancho : 0
   chequeo('el tamaño del cuadrado en pantalla corresponde a 600 m', medida > 0, `mide ${medida} px`)
+  // importar un GeoPDF sin conexión: las librerías del PDF deben venir de la copia guardada en el teléfono
+  await page.getByRole('button', { name: 'Mapas' }).click()
+  await page.getByRole('heading', { name: 'Mapas' }).waitFor()
+  await page.setInputFiles('input[type=file]', [{ name: 'sin-red.pdf', mimeType: 'application/pdf', buffer: await crearGeoPdf() }])
+  await page.waitForFunction(() => document.querySelectorAll('.lista li').length === 2, null, { timeout: 90000 })
+  chequeo('sin conexión se puede cargar un GeoPDF (librerías guardadas en el teléfono)', true)
   chequeo('sin errores de página', errores.length === 0, errores.join(' | '))
 } finally {
   await browser.close()

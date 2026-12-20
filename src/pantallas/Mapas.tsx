@@ -16,7 +16,7 @@ export function Mapas() {
     setMensaje(null)
     const agregados: string[] = []
     for (const a of archivos) {
-      setProcesando(`Leyendo ${a.name}…`)
+      setProcesando(a.name.toLowerCase().endsWith('.pdf') ? `Dibujando ${a.name}… puede tardar` : `Leyendo ${a.name}…`)
       try { agregados.push(...(await importarMapas(a))) }
       catch (er) { setMensaje({ tipo: 'error', texto: `${a.name}: ${(er as Error).message}` }); setProcesando(null); return }
     }
@@ -50,7 +50,7 @@ export function Mapas() {
       <div className="cuerpo">
         {mensaje && <p className={mensaje.tipo === 'error' ? 'aviso' : 'exito'} role={mensaje.tipo === 'error' ? 'alert' : 'status'}>{mensaje.texto}</p>}
         {lista && lista.length === 0 && !mensaje && (
-          <p className="vacio">Carga un GeoTIFF (RGB de 8 bits) o un KMZ con imágenes, por ejemplo desde ArcGIS, QGIS o Google Earth.</p>
+          <p className="vacio">Carga un GeoPDF, un GeoTIFF (RGB de 8 bits) o un KMZ con imágenes, por ejemplo desde ArcGIS, QGIS o Google Earth.</p>
         )}
         <ul className="lista">
           {lista?.map((m) => (
@@ -74,7 +74,7 @@ export function Mapas() {
       <div className="acciones pie">
         <label className="btn principal" aria-disabled={!!procesando}>
           {procesando ?? 'Cargar mapa'}
-          <input type="file" accept=".tif,.tiff,.kmz,.kml,image/tiff,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml" multiple className="oculto" onChange={cargar} disabled={!!procesando} />
+          <input type="file" accept=".tif,.tiff,.pdf,.kmz,.kml,application/pdf,image/tiff,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml" multiple className="oculto" onChange={cargar} disabled={!!procesando} />
         </label>
       </div>
     </div>
