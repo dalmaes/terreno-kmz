@@ -6,7 +6,7 @@ import { armarKmz, type FotoKmz } from '../lib/kmz'
 import { reducirJpeg } from '../lib/imagen'
 import { nombreArchivoSeguro, nombrePorFecha } from '../lib/nombre'
 import { aUtm, textoUtmCorto } from '../lib/utm'
-import { Mapa } from '../Mapa'
+import { Mapa, type CapaMapa } from '../Mapa'
 
 function useUrls(fotos: FotoKmz[]): string[] {
   const urls = useMemo(
@@ -16,6 +16,12 @@ function useUrls(fotos: FotoKmz[]): string[] {
   useEffect(() => () => urls.forEach((u) => u && URL.revokeObjectURL(u)), [urls])
   return urls
 }
+
+const Capas = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5" />
+  </svg>
+)
 
 const Volver = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -41,6 +47,17 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
   const [log, setLog] = useState<string[]>([])
   const fotos = useMemo(() => filas.map(aKmz), [filas])
   const urls = useUrls(fotos)
+  const mapasVisibles = useLiveQuery(() => db.mapas.filter((m) => m.visible).toArray())
+  const capas = useMemo<CapaMapa[]>(
+    () => (mapasVisibles ?? []).map((m) => ({ id: m.id!, url: URL.createObjectURL(new Blob([m.imagen as BlobPart], { type: m.mime })), esquinas: m.esquinas })),
+    [mapasVisibles],
+  )
+  useEffect(() => () => capas.forEach((c) => URL.revokeObjectURL(c.url)), [capas])
+  const [enfocar] = useState<number | null>(() => {
+    const v = sessionStorage.getItem('enfocar')
+    sessionStorage.removeItem('enfocar')
+    return v ? Number(v) : null
+  })
   const itemes = useRef<(HTMLLIElement | null)[]>([])
   const add = (s: string) => setLog((l) => [...l, s])
 
@@ -107,8 +124,11 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
   return (
     <div className="app">
       <div className="zona-mapa">
-        <Mapa fotos={fotos} urls={urls} seleccion={seleccion} onSeleccion={setSeleccion} />
-        <button className="marca" onClick={() => { location.hash = '#/' }} aria-label="Volver a la lista de proyectos"><Volver />Proyectos</button>
+        <Mapa fotos={fotos} urls={urls} mapas={capas} enfocar={enfocar} seleccion={seleccion} onSeleccion={setSeleccion} />
+        <div className="barra">
+          <button className="chip" onClick={() => { location.hash = '#/' }} aria-label="Volver a la lista de proyectos"><Volver />Proyectos</button>
+          <button className="chip" onClick={() => { location.hash = '#/mapas' }} aria-label="Mapas de fondo"><Capas />Mapas</button>
+        </div>
       </div>
 
       <main className="hoja">

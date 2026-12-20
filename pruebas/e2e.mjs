@@ -64,6 +64,7 @@ try {
   console.log('al tocar el punto 1 se resalta:', activo2)
 
   await page.locator('.lista .quitar').nth(1).click()
+  await page.waitForFunction(() => document.querySelectorAll('.lista li').length === 2) // el borrado es asíncrono
   const tras = await page.locator('.lista li').count()
   console.log('filas tras quitar una:', tras)
 

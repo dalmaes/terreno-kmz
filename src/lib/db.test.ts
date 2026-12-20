@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect, beforeEach } from 'vitest'
-import { db, crearProyecto, renombrarProyecto, borrarProyecto, agregarFoto, quitarFoto, marcarExportado, estadoExport } from './db'
+import { db, agregarMapa, cambiarVisibilidad, borrarMapa, crearProyecto, renombrarProyecto, borrarProyecto, agregarFoto, quitarFoto, marcarExportado, estadoExport } from './db'
 
 const foto = { fecha: 1, lat: -33, lon: -70, altitud: null, rumbo: null, precision: null, jpeg: new Uint8Array([1, 2, 3]) }
 
-beforeEach(async () => { await db.fotos.clear(); await db.proyectos.clear() })
+beforeEach(async () => { await db.fotos.clear(); await db.proyectos.clear(); await db.mapas.clear() })
 
 describe('proyectos guardados', () => {
   it('crea, renombra y lista', async () => {
@@ -59,5 +59,26 @@ describe('proyectos guardados', () => {
     expect(estadoExport((await db.proyectos.get(a))!, 2)).toBe('pendiente')
     await quitarFoto(id)
     expect((await db.fotos.where('proyectoId').equals(a).count())).toBe(1)
+  })
+})
+
+describe('mapas guardados', () => {
+  const esq: [[number, number], [number, number], [number, number], [number, number]] = [[-73.1, -36.7], [-73, -36.7], [-73, -36.8], [-73.1, -36.8]]
+  it('guarda, oculta y borra un mapa conservando bytes y esquinas', async () => {
+    const id = await agregarMapa({ nombre: 'Zona', origen: 'GeoTIFF EPSG:32719', esquinas: esq, imagen: new Uint8Array([9, 8, 7]), mime: 'image/jpeg', ancho: 3, alto: 1 })
+    let m = (await db.mapas.get(id))!
+    expect(m.visible).toBe(true)
+    expect(Array.from(m.imagen)).toEqual([9, 8, 7])
+    expect(m.esquinas).toEqual(esq)
+    await cambiarVisibilidad(id, false)
+    expect((await db.mapas.filter((x) => x.visible).toArray()).length).toBe(0)
+    await borrarMapa(id)
+    expect(await db.mapas.count()).toBe(0)
+  })
+  it('no se borran al eliminar un proyecto', async () => {
+    const p = await crearProyecto('A')
+    await agregarMapa({ nombre: 'Zona', origen: 'x', esquinas: esq, imagen: new Uint8Array([1]), mime: 'image/png', ancho: 1, alto: 1 })
+    await borrarProyecto(p)
+    expect(await db.mapas.count()).toBe(1)
   })
 })

@@ -36,6 +36,7 @@ export function Proyectos() {
       <header className="cabecera">
         <h1>Proyectos</h1>
         <p>Se guardan en este teléfono.</p>
+        <button className="enlace" onClick={() => { location.hash = '#/mapas' }}>Mapas de fondo</button>
       </header>
 
       <div className="cuerpo">

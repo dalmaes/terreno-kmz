@@ -5,8 +5,11 @@ import { useEffect, useState } from 'react'
 import { db } from './lib/db'
 import { Proyectos } from './pantallas/Proyectos'
 import { Proyecto } from './pantallas/Proyecto'
+import { Mapas } from './pantallas/Mapas'
 
-function useRuta(): number | null {
+type Ruta = { pantalla: 'proyectos' } | { pantalla: 'mapas' } | { pantalla: 'proyecto'; id: number }
+
+function useRuta(): Ruta {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
     const f = () => setHash(location.hash)
@@ -14,12 +17,14 @@ function useRuta(): number | null {
     return () => window.removeEventListener('hashchange', f)
   }, [])
   const m = hash.match(/^#\/p\/(\d+)$/)
-  return m ? Number(m[1]) : null
+  if (m) return { pantalla: 'proyecto', id: Number(m[1]) }
+  return hash === '#/mapas' ? { pantalla: 'mapas' } : { pantalla: 'proyectos' }
 }
 
 function App() {
-  const id = useRuta()
-  return id == null ? <Proyectos /> : <Proyecto id={id} />
+  const r = useRuta()
+  if (r.pantalla === 'proyecto') return <Proyecto id={r.id} />
+  return r.pantalla === 'mapas' ? <Mapas /> : <Proyectos />
 }
 
 // al abrir la app sin ruta, se vuelve al último proyecto (si todavía existe)

@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { nombreUnico } from './nombre'
 import type { FotoKmz } from './kmz'
+import type { Esquinas } from './mapas/crs'
 
 export interface Proyecto {
   id?: number
@@ -25,14 +26,35 @@ export interface FotoDb {
   jpeg: Uint8Array
 }
 
+/** Mapa raster georreferenciado que se ve como fondo, también sin señal. */
+export interface MapaDb {
+  id?: number
+  nombre: string
+  origen: string
+  creado: number
+  visible: boolean
+  /** [lon, lat] de las esquinas noroeste, noreste, sureste y suroeste */
+  esquinas: Esquinas
+  imagen: Uint8Array
+  mime: string
+  ancho: number
+  alto: number
+}
+
 class Bd extends Dexie {
   proyectos!: Table<Proyecto, number>
   fotos!: Table<FotoDb, number>
+  mapas!: Table<MapaDb, number>
   constructor(nombre = 'terreno-kmz') {
     super(nombre)
     this.version(1).stores({
       proyectos: '++id,actualizado',
       fotos: '++id,proyectoId,[proyectoId+nombre]',
+    })
+    this.version(2).stores({
+      proyectos: '++id,actualizado',
+      fotos: '++id,proyectoId,[proyectoId+nombre]',
+      mapas: '++id,creado',
     })
   }
 }
@@ -90,4 +112,14 @@ export type EstadoExport = 'nunca' | 'pendiente' | 'al-dia'
 export function estadoExport(p: Proyecto, fotos: number): EstadoExport {
   if (!p.exportado) return fotos === 0 ? 'al-dia' : 'nunca'
   return p.exportado >= p.actualizado ? 'al-dia' : 'pendiente'
+}
+
+export async function agregarMapa(m: Omit<MapaDb, 'id' | 'creado' | 'visible'>): Promise<number> {
+  return db.mapas.add({ ...m, creado: Date.now(), visible: true })
+}
+export async function cambiarVisibilidad(id: number, visible: boolean): Promise<void> {
+  await db.mapas.update(id, { visible })
+}
+export async function borrarMapa(id: number): Promise<void> {
+  await db.mapas.delete(id)
 }
