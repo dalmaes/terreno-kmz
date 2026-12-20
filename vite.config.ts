@@ -13,7 +13,7 @@ export default defineConfig({
         short_name: 'Terreno',
         display: 'standalone',
         start_url: './',
-        background_color: '#f5f7f4',
+        background_color: '#0b2447',
         theme_color: '#0a5c7a',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
