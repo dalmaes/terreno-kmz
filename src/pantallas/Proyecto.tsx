@@ -7,6 +7,7 @@ import { reducirJpeg } from '../lib/imagen'
 import { nombreArchivoSeguro, nombrePorFecha } from '../lib/nombre'
 import { aUtm, textoUtmCorto } from '../lib/utm'
 import { ir } from '../ruta'
+import { flushSync } from 'react-dom'
 import { useUbicacion } from '../useUbicacion'
 import { Mapa, type CapaMapa } from '../Mapa'
 
@@ -65,8 +66,65 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
   })
   const gps = useUbicacion()
   const [contraida, setContraida] = useState(() => sessionStorage.getItem('panelContraido') === '1')
+  const hoja = useRef<HTMLElement>(null)
   const arrastre = useRef<number | null>(null)
   const fijarPanel = (c: boolean) => { setContraida(c); sessionStorage.setItem('panelContraido', c ? '1' : '0') }
+  const sinAnimar = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+  const alternar = () => (contraida ? expandir() : contraer())
+
+  /** El panel vuelve a su sitio si se soltó antes de tiempo. */
+  function volverAlLugar() {
+    const h = hoja.current
+    if (!h) return
+    h.style.transition = sinAnimar() ? 'none' : 'transform 160ms ease-out'
+    h.style.transform = ''
+  }
+
+  /** Baja el panel hasta donde quedaría contraído y recién ahí cambia el diseño, para que no haya saltos. */
+  function contraer() {
+    const h = hoja.current
+    if (!h) return
+    const alto = h.offsetHeight
+    h.classList.add('contraida'); const altoContraido = h.offsetHeight; h.classList.remove('contraida') // medida sin pintar
+    const termina = () => { flushSync(() => fijarPanel(true)); h.style.transition = ''; h.style.transform = '' }
+    if (sinAnimar()) { termina(); return }
+    h.style.transition = 'transform 200ms ease-out'
+    h.style.transform = `translateY(${alto - altoContraido}px)`
+    setTimeout(termina, 210)
+  }
+
+  /** Abre el panel: parte desde la barra baja y sube hasta su tamaño. */
+  function expandir() {
+    const h = hoja.current
+    if (!h) return
+    const altoContraido = h.offsetHeight
+    flushSync(() => fijarPanel(false))
+    if (sinAnimar()) return
+    h.style.transition = 'none'
+    h.style.transform = `translateY(${h.offsetHeight - altoContraido}px)`
+    void h.offsetHeight
+    h.style.transition = 'transform 220ms ease-out'
+    h.style.transform = 'translateY(0)'
+    setTimeout(() => { h.style.transition = ''; h.style.transform = '' }, 240)
+  }
+
+  function alBajar(e: React.PointerEvent<HTMLDivElement>) { arrastre.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId) }
+  function alMover(e: React.PointerEvent<HTMLDivElement>) {
+    const y0 = arrastre.current, h = hoja.current
+    if (y0 == null || !h || contraida) return
+    const dy = e.clientY - y0
+    h.style.transition = 'none'
+    h.style.transform = dy > 0 ? `translateY(${dy}px)` : '' // sigue al dedo hacia abajo
+  }
+  function alSoltar(e: React.PointerEvent<HTMLDivElement>) {
+    const y0 = arrastre.current
+    arrastre.current = null
+    if (y0 == null) return
+    const dy = e.clientY - y0
+    if (contraida) { if (dy < -24 || Math.abs(dy) <= 10) expandir(); return }
+    if (dy > 50 || Math.abs(dy) <= 10) contraer()
+    else volverAlLugar()
+  }
   const itemes = useRef<(HTMLLIElement | null)[]>([])
   const add = (s: string) => setLog((l) => [...l, s])
 
@@ -165,25 +223,25 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
         )}
       </div>
 
-      <main className={'hoja' + (contraida ? ' contraida' : '')}>
-        <button
-          className="manilla"
-          aria-label={contraida ? 'Abrir el panel de fotos' : 'Contraer el panel de fotos'}
-          aria-expanded={!contraida}
-          onPointerDown={(e) => { arrastre.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId) }}
-          onPointerCancel={() => { arrastre.current = null }}
-          onPointerUp={(e) => {
-            const y0 = arrastre.current
-            arrastre.current = null
-            if (y0 == null) return
-            const dy = e.clientY - y0
-            if (dy > 24) fijarPanel(true)
-            else if (dy < -24) fijarPanel(false)
-            else if (Math.abs(dy) <= 10) fijarPanel(!contraida) // un toque
-          }}
-          onClick={(e) => { if (e.detail === 0) fijarPanel(!contraida) }} // con teclado
-        ><span /></button>
-        <p className="mini">{nombre.trim() || respaldo} · {fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</p>
+      <main ref={hoja} className={'hoja' + (contraida ? ' contraida' : '')}>
+        <div
+          className="cabeza"
+          onPointerDown={alBajar}
+          onPointerMove={alMover}
+          onPointerUp={alSoltar}
+          onPointerCancel={() => { arrastre.current = null; volverAlLugar() }}
+        >
+          <button
+            className="manilla"
+            aria-label={contraida ? 'Abrir el panel de fotos' : 'Contraer el panel de fotos'}
+            aria-expanded={!contraida}
+            onClick={(e) => { if (e.detail === 0) alternar() }} // con teclado; con el dedo lo resuelve el área de arriba
+          >
+            <span className="agarre" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+          <p className="mini">{nombre.trim() || respaldo} · {fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</p>
+        </div>
         <label className="titulo">
           <span>Nombre del proyecto y del KMZ</span>
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!nombre.trim()) setNombre(proyecto.nombre) }} placeholder={respaldo} enterKeyHint="done" autoComplete="off" />

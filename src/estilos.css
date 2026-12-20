@@ -137,13 +137,13 @@ button, input { font: inherit; color: inherit; }
   background: var(--papel); border: 1px solid var(--linea); font-size: 15px; font-weight: 700; width: fit-content; max-width: calc(100% - 74px);
 }
 .yo { width: 20px; height: 20px; border-radius: 50%; background: #1d6fe0; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(20, 40, 60, 0.35); }
-.manilla {
-  display: block; width: calc(100% + 32px); height: 28px; margin: 0 -16px; padding: 0; border: 0; background: none;
-  cursor: pointer; touch-action: none; flex: none;
-}
-.manilla span { display: block; width: 44px; height: 5px; margin: 11px auto 0; border-radius: 3px; background: var(--linea); }
-.mini { display: none; margin: 0; padding: 0 0 calc(14px + env(safe-area-inset-bottom)); font-weight: 800; }
-.hoja.contraida > :not(.manilla):not(.mini) { display: none; }
+.cabeza { flex: none; margin: 0 -16px; touch-action: none; }
+.manilla { display: block; width: 100%; height: 48px; padding: 0; border: 0; background: none; color: var(--suave); cursor: pointer; }
+.manilla .agarre { display: block; width: 44px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: var(--linea); }
+.manilla svg { display: block; width: 26px; height: 26px; margin: 2px auto 0; }
+.hoja.contraida .manilla svg { transform: rotate(180deg); }
+.mini { display: none; margin: 0; padding: 0 16px calc(14px + env(safe-area-inset-bottom)); font-weight: 800; }
+.hoja.contraida > :not(.cabeza) { display: none; }
 .hoja.contraida .mini { display: block; }
 .chip svg { width: 20px; height: 20px; }
 .enlace { margin-top: 8px; padding: 8px 0; border: 0; background: none; color: var(--agua); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
