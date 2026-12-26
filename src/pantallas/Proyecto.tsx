@@ -7,9 +7,13 @@ import { reducirJpeg } from '../lib/imagen'
 import { nombreArchivoSeguro, nombrePorFecha } from '../lib/nombre'
 import { aUtm, textoUtmCorto } from '../lib/utm'
 import { ir } from '../ruta'
+import { esAndroid, esFoto } from '../lib/selector'
 import { flushSync } from 'react-dom'
 import { useUbicacion } from '../useUbicacion'
 import { Mapa, type CapaMapa } from '../Mapa'
+
+const ANDROID = esAndroid(navigator.userAgent)
+const AYUDA_ANDROID = 'En el menú elige «Archivos» y abre la carpeta DCIM › Camera. La galería borra la ubicación.'
 
 function useUrls(fotos: FotoKmz[]): string[] {
   const urls = useMemo(
@@ -141,7 +145,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
   }, [seleccion])
 
   async function importar(e: React.ChangeEvent<HTMLInputElement>) {
-    const archivos = Array.from(e.target.files ?? [])
+    const archivos = Array.from(e.target.files ?? []).filter(esFoto)
     e.target.value = ''
     const sinUbicacion: string[] = []
     setAvisos([])
@@ -163,7 +167,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
       setProcesando(null)
     }
     if (sinUbicacion.length) {
-      setAvisos([`${sinUbicacion.length === 1 ? 'Una foto no tiene' : sinUbicacion.length + ' fotos no tienen'} ubicación y no se agregó: ${sinUbicacion.join(', ')}.`])
+      setAvisos([`${sinUbicacion.length === 1 ? 'Una foto no tiene' : sinUbicacion.length + ' fotos no tienen'} ubicación y no se agregó: ${sinUbicacion.join(', ')}.`, ...(ANDROID ? [AYUDA_ANDROID] : [])])
     }
   }
 
@@ -253,6 +257,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
         <div className="cuerpo">
           {avisos.map((a) => <p key={a} className="aviso" role="status">{a}</p>)}
           {!hay && <p className="vacio">Agrega fotos de la galería y aparecen en el mapa con su ubicación.</p>}
+          {!hay && ANDROID && <p className="vacio">{AYUDA_ANDROID}</p>}
           {hay && (
             <ul className="lista">
               {fotos.map((f, i) => (
@@ -278,7 +283,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
         <div className="acciones">
           <label className={'btn ' + (hay ? '' : 'principal')} aria-disabled={!!procesando}>
             {procesando ?? 'Agregar fotos'}
-            <input type="file" accept="image/*" multiple className="oculto" onChange={importar} disabled={!!procesando} />
+            <input type="file" accept={ANDROID ? undefined : 'image/*'} multiple className="oculto" onChange={importar} disabled={!!procesando} />
           </label>
           {hay && <button className="btn principal" onClick={compartir}>Compartir KMZ ({fotos.length})</button>}
         </div>
