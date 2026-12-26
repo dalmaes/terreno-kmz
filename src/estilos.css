@@ -36,6 +36,8 @@ button, input { font: inherit; color: inherit; }
   border: 3px solid #fff; box-shadow: 0 1px 6px rgba(20, 40, 60, 0.45);
   display: grid; place-items: center; font-weight: 800; font-size: 14px; cursor: pointer;
 }
+.punto.video, .fila .num.video { background: #7c3aed; color: #fff; }
+.fila img.video { border: 3px solid #7c3aed; }
 .punto.activo { width: 38px; height: 38px; font-size: 17px; border-color: var(--tinta); }
 .maplibregl-popup-content { padding: 10px 12px; border-radius: 12px; font-family: inherit; color: var(--tinta); }
 .maplibregl-popup-content b { font-weight: 800; }
@@ -90,6 +92,7 @@ button, input { font: inherit; color: inherit; }
   background: var(--papel); font-weight: 800; font-size: 17px; text-align: center;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
+.compartir { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .btn.principal { background: var(--agua); border-color: var(--agua); color: #fff; }
 .btn.principal:active { background: var(--agua-oscura); }
 .btn[aria-disabled='true'], .btn:disabled { opacity: 0.45; pointer-events: none; }

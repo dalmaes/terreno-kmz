@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import { nombreUnico } from './nombre'
+import { nombreArchivoSeguro, nombreUnico } from './nombre'
 import type { FotoKmz } from './kmz'
 import type { Esquinas } from './mapas/crs'
 
@@ -22,9 +22,16 @@ export interface FotoDb {
   altitud: number | null
   rumbo: number | null
   precision: number | null
-  /** JPEG reducido (1600 px). El original queda en la galería del teléfono. */
+  /** JPEG reducido (1600 px). El original queda en la galería del teléfono. En videos es la miniatura (puede ir vacía). */
   jpeg: Uint8Array
+  /** Solo en videos: copia completa, para compartirla con el nombre del punto. */
+  video?: Blob
+  extension?: string
+  /** El video no traía ubicación y se usó la del teléfono al agregarlo. */
+  ubicacionAlAgregar?: boolean
 }
+
+export const archivoVideo = (f: FotoDb) => nombreArchivoSeguro(f.nombre, 'Video') + (f.extension ?? '.mp4')
 
 /** Mapa raster georreferenciado de un proyecto, se ve como fondo también sin señal. */
 export interface MapaDb {
@@ -128,7 +135,8 @@ export async function marcarExportado(id: number): Promise<void> {
 }
 
 export function aKmz(f: FotoDb): FotoKmz {
-  return { nombre: f.nombre, fecha: new Date(f.fecha), lat: f.lat, lon: f.lon, altitud: f.altitud, precision: f.precision, rumbo: f.rumbo, jpeg: f.jpeg }
+  return { nombre: f.nombre, fecha: new Date(f.fecha), lat: f.lat, lon: f.lon, altitud: f.altitud, precision: f.precision, rumbo: f.rumbo, jpeg: f.jpeg,
+    ...(f.video ? { video: archivoVideo(f), comentario: f.ubicacionAlAgregar ? 'Ubicación del teléfono al agregar el video, no del archivo.' : undefined } : {}) }
 }
 
 export type EstadoExport = 'nunca' | 'pendiente' | 'al-dia'

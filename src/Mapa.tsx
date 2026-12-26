@@ -99,10 +99,10 @@ export function Mapa({ fotos, urls, mapas, enfocar, seleccion, onSeleccion, ubic
     const lim = new maplibregl.LngLatBounds()
     fotos.forEach((f, i) => {
       const el = document.createElement('div')
-      el.className = 'punto'
+      el.className = f.video ? 'punto video' : 'punto'
       el.textContent = String(i + 1)
       el.setAttribute('role', 'button')
-      el.setAttribute('aria-label', `Foto ${i + 1}: ${f.nombre}`)
+      el.setAttribute('aria-label', `${f.video ? 'Video' : 'Foto'} ${i + 1}: ${f.nombre}`)
       el.addEventListener('click', (e) => { e.stopPropagation(); cb.current(i) })
       const marca = new maplibregl.Marker({ element: el }).setLngLat([f.lon, f.lat]).addTo(m)
       marcas.current.push({ marca, el })
@@ -208,7 +208,7 @@ export function Mapa({ fotos, urls, mapas, enfocar, seleccion, onSeleccion, ubic
     if (urls[seleccion]) {
       const im = document.createElement('img')
       im.src = urls[seleccion]
-      im.alt = `Foto ${f.nombre}`
+      im.alt = f.video ? f.nombre : `Foto ${f.nombre}`
       caja.appendChild(im)
     }
     p.setLngLat([f.lon, f.lat]).setDOMContent(caja).addTo(m)

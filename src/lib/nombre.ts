@@ -5,6 +5,13 @@ export function nombrePorFecha(f: Date): string {
   return `${d2(f.getFullYear() % 100)}-${d2(f.getMonth() + 1)}-${d2(f.getDate())} ${d2(f.getHours())}.${d2(f.getMinutes())}`
 }
 
+/** "3 fotos, 1 video" */
+export function textoConteo(fotos: number, videos: number): string {
+  const f = fotos === 1 ? '1 foto' : `${fotos} fotos`
+  const v = videos === 1 ? '1 video' : `${videos} videos`
+  return !videos ? f : !fotos ? v : `${f}, ${v}`
+}
+
 /** Si el nombre ya existe en la lista, agrega " (2)", " (3)", etc. */
 export function nombreUnico(base: string, usados: string[]): string {
   if (!usados.includes(base)) return base

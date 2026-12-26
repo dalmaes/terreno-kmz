@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, agregarFoto, vaciarFotos, estadoExport, quitarFoto, renombrarProyecto, marcarExportado, aKmz, type FotoDb, type Proyecto as ProyectoDb } from '../lib/db'
+import { db, agregarFoto, vaciarFotos, estadoExport, quitarFoto, renombrarProyecto, marcarExportado, aKmz, archivoVideo, type FotoDb, type Proyecto as ProyectoDb } from '../lib/db'
 import { leerExif } from '../lib/exif'
+import { leerVideo } from '../lib/video'
 import { armarKmz, type FotoKmz } from '../lib/kmz'
-import { reducirJpeg } from '../lib/imagen'
-import { nombreArchivoSeguro, nombrePorFecha } from '../lib/nombre'
+import { miniaturaVideo, reducirJpeg } from '../lib/imagen'
+import { nombreArchivoSeguro, nombrePorFecha, textoConteo } from '../lib/nombre'
 import { aUtm, textoUtmCorto } from '../lib/utm'
 import { ir } from '../ruta'
-import { esAndroid, esFoto } from '../lib/selector'
+import { esAndroid, esFoto, esVideo, extensionVideo } from '../lib/selector'
 import { flushSync } from 'react-dom'
 import { useUbicacion } from '../useUbicacion'
 import { Mapa, type CapaMapa } from '../Mapa'
 
 const ANDROID = esAndroid(navigator.userAgent)
 const AYUDA_ANDROID = 'En el menú elige «Archivos» y abre la carpeta DCIM › Camera. La galería borra la ubicación.'
+
+const posicionActual = () => new Promise<GeolocationPosition | null>((ok) => {
+  if (!navigator.geolocation) return ok(null)
+  navigator.geolocation.getCurrentPosition(ok, () => ok(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 })
+})
 
 function useUrls(fotos: FotoKmz[]): string[] {
   const urls = useMemo(
@@ -145,13 +151,14 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
   }, [seleccion])
 
   async function importar(e: React.ChangeEvent<HTMLInputElement>) {
-    const archivos = Array.from(e.target.files ?? []).filter(esFoto)
+    const archivos = Array.from(e.target.files ?? []).filter((f) => esFoto(f) || esVideo(f))
     e.target.value = ''
     const sinUbicacion: string[] = []
     setAvisos([])
     try {
     for (const [i, f] of archivos.entries()) {
-      setProcesando(`Procesando foto ${i + 1} de ${archivos.length}…`)
+      setProcesando(`Procesando ${i + 1} de ${archivos.length}…`)
+      if (esVideo(f)) { if (!(await importarVideo(f))) sinUbicacion.push(f.name); continue }
       const d = await leerExif(f)
       add(`${f.name} (${(f.size / 1e6).toFixed(1)} MB): ` + (d.lat != null ? `lat ${d.lat.toFixed(6)} lon ${d.lon!.toFixed(6)} alt ${d.altitud ?? '-'} rumbo ${d.rumbo ?? '-'}` : 'SIN COORDENADAS'))
       if (d.lat == null) { sinUbicacion.push(f.name); continue }
@@ -161,30 +168,67 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
       await agregarFoto(id, nombrePorFecha(fecha), { fecha: fecha.getTime(), lat: d.lat, lon: d.lon!, altitud: d.altitud, rumbo: d.rumbo, precision: null, jpeg })
     }
     } catch (er) {
-      setAvisos([`No se pudo guardar una foto: ${(er as Error).message}. Revisa el espacio libre del teléfono.`])
+      setAvisos([`No se pudo guardar un archivo: ${(er as Error).message}. Revisa el espacio libre del teléfono.`])
       return
     } finally {
       setProcesando(null)
     }
     if (sinUbicacion.length) {
-      setAvisos([`${sinUbicacion.length === 1 ? 'Una foto no tiene' : sinUbicacion.length + ' fotos no tienen'} ubicación y no se agregó: ${sinUbicacion.join(', ')}.`, ...(ANDROID ? [AYUDA_ANDROID] : [])])
+      setAvisos([`${sinUbicacion.length === 1 ? 'Un archivo no tiene' : sinUbicacion.length + ' archivos no tienen'} ubicación y no se agregó: ${sinUbicacion.join(', ')}.`, ...(ANDROID ? [AYUDA_ANDROID] : [])])
     }
+  }
+
+  /** Devuelve false si no hay ubicación y el video no se agregó. */
+  async function importarVideo(f: File): Promise<boolean> {
+    const d = await leerVideo(f)
+    let { lat, lon, altitud } = d
+    let precision: number | null = null
+    let ubicacionAlAgregar = false
+    add(`${f.name} (${(f.size / 1e6).toFixed(1)} MB, video): ` + (lat != null ? `lat ${lat.toFixed(6)} lon ${lon!.toFixed(6)}` : 'SIN COORDENADAS'))
+    if (lat == null) {
+      if (!confirm(`El video ${f.name} no trae ubicación. ¿Marcarlo donde estás ahora? Acepta solo si sigues en el lugar donde lo grabaste.`)) return false
+      const p = await posicionActual()
+      if (!p) { add('  no se obtuvo la posición del teléfono'); return false }
+      ;({ latitude: lat, longitude: lon, altitude: altitud, accuracy: precision } = p.coords)
+      ubicacionAlAgregar = true
+    }
+    const jpeg = await miniaturaVideo(f)
+    add(`  miniatura: ${jpeg.length ? 'sí' : 'no'}`)
+    const fecha = d.fecha ?? new Date(f.lastModified)
+    await agregarFoto(id, `Video ${nombrePorFecha(fecha)}`, { fecha: fecha.getTime(), lat, lon: lon!, altitud, rumbo: null, precision, jpeg, video: f, extension: extensionVideo(f), ubicacionAlAgregar })
+    return true
+  }
+
+  async function compartirVideos() {
+    const archivos = filas.filter((f) => f.video).map((f) => new File([f.video!], archivoVideo(f), { type: f.video!.type || 'video/mp4' }))
+    if (navigator.canShare?.({ files: archivos })) {
+      try { await navigator.share({ files: archivos }); add('Videos compartidos') }
+      catch (er) { add('share: ' + (er as Error).message) }
+      return
+    }
+    for (const archivo of archivos) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = archivo.name; a.click()
+    }
+    add('Videos descargados (sin Web Share)')
   }
 
   async function quitar(i: number) {
     const f = filas[i]
-    if (!confirm(`¿Quitar la foto ${f.nombre} del proyecto? El original sigue en tu galería.`)) return
+    if (!confirm(`¿Quitar ${f.video ? 'el video' : 'la foto'} ${f.nombre} del proyecto? El original sigue en tu galería.`)) return
     setSeleccion(null)
     await quitarFoto(f.id!)
   }
 
   async function vaciar() {
     const n = fotos.length
-    const aviso = estadoExport(proyecto, n) !== 'al-dia' ? 'Todavía no compartes el KMZ con estas fotos. ' : ''
-    if (!confirm(`${aviso}¿Borrar las ${n} fotos del proyecto «${proyecto.nombre}»? El nombre y los mapas de fondo se mantienen. Las originales siguen en tu galería.`)) return
+    const aviso = estadoExport(proyecto, n) !== 'al-dia' ? 'Todavía no compartes el KMZ con estos puntos. ' : ''
+    if (!confirm(`${aviso}¿Borrar ${textoConteo(n - videos, videos)} del proyecto «${proyecto.nombre}»? El nombre y los mapas de fondo se mantienen. Las originales siguen en tu galería.`)) return
     setSeleccion(null)
     await vaciarFotos(id)
   }
+
+  const videos = filas.filter((f) => f.video).length
+  const conteo = textoConteo(filas.length - videos, videos)
 
   const respaldo = `Proyecto ${nombrePorFecha(new Date()).slice(0, 8)}`
 
@@ -243,7 +287,7 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </button>
-          <p className="mini">{nombre.trim() || respaldo} · {fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</p>
+          <p className="mini">{nombre.trim() || respaldo} · {conteo}</p>
         </div>
         <label className="titulo">
           <span>Nombre del proyecto y del KMZ</span>
@@ -251,25 +295,25 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
         </label>
 
         {hay && (
-          <div className="resumen"><span>{fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`}</span><button className="peligro" onClick={vaciar}>Borrar todas</button></div>
+          <div className="resumen"><span>{conteo}</span><button className="peligro" onClick={vaciar}>Borrar todas</button></div>
         )}
 
         <div className="cuerpo">
           {avisos.map((a) => <p key={a} className="aviso" role="status">{a}</p>)}
-          {!hay && <p className="vacio">Agrega fotos de la galería y aparecen en el mapa con su ubicación.</p>}
+          {!hay && <p className="vacio">Agrega fotos o videos de la galería y aparecen en el mapa con su ubicación.</p>}
           {!hay && ANDROID && <p className="vacio">{AYUDA_ANDROID}</p>}
           {hay && (
             <ul className="lista">
               {fotos.map((f, i) => (
                 <li key={filas[i].id} ref={(el) => { itemes.current[i] = el }} className={i === seleccion ? 'activa' : ''}>
                   <button className="fila" onClick={() => setSeleccion(i)} aria-pressed={i === seleccion}>
-                    {urls[i] ? <img src={urls[i]} alt="" /> : <span className="num">{i + 1}</span>}
+                    {urls[i] ? <img src={urls[i]} alt="" className={f.video ? 'video' : ''} /> : <span className={f.video ? 'num video' : 'num'}>{i + 1}</span>}
                     <span className="txt">
                       <span className="nombre">{i + 1}. {f.nombre}</span>
                       <span className="utm">{textoUtmCorto(aUtm(f.lat, f.lon))}</span>
                     </span>
                   </button>
-                  <button className="quitar" onClick={() => quitar(i)} aria-label={`Quitar foto ${f.nombre}`}>×</button>
+                  <button className="quitar" onClick={() => quitar(i)} aria-label={`Quitar ${f.video ? '' : 'foto '}${f.nombre}`}>×</button>
                 </li>
               ))}
             </ul>
@@ -282,10 +326,15 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
 
         <div className="acciones">
           <label className={'btn ' + (hay ? '' : 'principal')} aria-disabled={!!procesando}>
-            {procesando ?? 'Agregar fotos'}
-            <input type="file" accept={ANDROID ? undefined : 'image/*'} multiple className="oculto" onChange={importar} disabled={!!procesando} />
+            {procesando ?? 'Agregar fotos o videos'}
+            <input type="file" accept={ANDROID ? undefined : 'image/*,video/*'} multiple className="oculto" onChange={importar} disabled={!!procesando} />
           </label>
-          {hay && <button className="btn principal" onClick={compartir}>Compartir KMZ ({fotos.length})</button>}
+          {hay && (
+            <div className="compartir">
+              <button className="btn principal" onClick={compartir}>Compartir KMZ ({fotos.length})</button>
+              {videos > 0 && <button className="btn" onClick={compartirVideos}>Compartir videos ({videos})</button>}
+            </div>
+          )}
         </div>
       </main>
     </div>

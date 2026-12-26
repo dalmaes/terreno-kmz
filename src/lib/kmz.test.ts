@@ -22,4 +22,12 @@ describe('KMZ', () => {
     expect(kml).toContain('-70.66,-33.45,570')
     expect(kml).toContain('files/foto_002.jpg')
   })
+  it('video: otro estilo, nombre del archivo y sin miniatura vacía', () => {
+    const z = unzipSync(armarKmz('x', [foto('Pozo'), { ...foto('Video 26-12-19 09.00'), video: 'Video 26-12-19 09.00.mov', jpeg: new Uint8Array() }]))
+    const kml = strFromU8(z['doc.kml'])
+    expect(Object.keys(z).sort()).toEqual(['doc.kml', 'files/foto_001.jpg'])
+    expect(kml.match(/<styleUrl>#video<\/styleUrl>/g)).toHaveLength(1)
+    expect(kml).toContain('Video 26-12-19 09.00.mov')
+    expect(kml).not.toContain('foto_002')
+  })
 })
