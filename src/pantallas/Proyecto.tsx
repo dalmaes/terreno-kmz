@@ -8,6 +8,7 @@ import { miniaturaVideo, reducirJpeg } from '../lib/imagen'
 import { nombreArchivoSeguro, nombrePorFecha, textoConteo } from '../lib/nombre'
 import { aUtm, textoUtmCorto } from '../lib/utm'
 import { ir } from '../ruta'
+import { ocupado } from '../actualizar'
 import { esAndroid, esFoto, esVideo, extensionVideo } from '../lib/selector'
 import { flushSync } from 'react-dom'
 import { useUbicacion } from '../useUbicacion'
@@ -327,12 +328,12 @@ function Cargado({ proyecto, filas }: { proyecto: ProyectoDb; filas: FotoDb[] })
         <div className="acciones">
           <label className={'btn ' + (hay ? '' : 'principal')} aria-disabled={!!procesando}>
             {procesando ?? 'Agregar fotos o videos'}
-            <input type="file" accept={ANDROID ? undefined : 'image/*,video/*'} multiple className="oculto" onChange={importar} disabled={!!procesando} />
+            <input type="file" accept={ANDROID ? undefined : 'image/*,video/*'} multiple className="oculto" onChange={(e) => ocupado(() => importar(e))} disabled={!!procesando} />
           </label>
           {hay && (
             <div className="compartir">
-              <button className="btn principal" onClick={compartir}>Compartir KMZ ({fotos.length})</button>
-              {videos > 0 && <button className="btn" onClick={compartirVideos}>Compartir videos ({videos})</button>}
+              <button className="btn principal" onClick={() => ocupado(compartir)}>Compartir KMZ ({fotos.length})</button>
+              {videos > 0 && <button className="btn" onClick={() => ocupado(compartirVideos)}>Compartir videos ({videos})</button>}
             </div>
           )}
         </div>

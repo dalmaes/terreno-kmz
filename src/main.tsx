@@ -3,6 +3,7 @@ import './estilos.css'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
 import { db } from './lib/db'
+import { actualizarSola } from './actualizar'
 import { Proyectos } from './pantallas/Proyectos'
 import { Proyecto } from './pantallas/Proyecto'
 import { Mapas } from './pantallas/Mapas'
@@ -28,6 +29,8 @@ function App() {
   if (r.pantalla === 'proyecto') return <Proyecto id={r.id} />
   return r.pantalla === 'mapas' ? <Mapas proyectoId={r.id} /> : <Proyectos />
 }
+
+actualizarSola()
 
 // al abrir la app sin ruta, se vuelve al último proyecto (si todavía existe)
 async function iniciar() {

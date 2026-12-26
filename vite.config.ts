@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt', // cuándo recargar lo decide src/actualizar.ts
       manifest: {
         name: 'Foto a kmz',
         short_name: 'Foto a kmz',

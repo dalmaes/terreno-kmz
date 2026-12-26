@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, borrarMapa, cambiarVisibilidad } from '../lib/db'
 import { ir } from '../ruta'
+import { ocupado } from '../actualizar'
 import { importarMapas } from '../lib/mapas/importar'
 
 const mb = (n: number) => (n / 1e6 < 0.1 ? '<0,1' : (n / 1e6).toFixed(1).replace('.', ',')) + ' MB'
@@ -75,7 +76,7 @@ export function Mapas({ proyectoId }: { proyectoId: number }) {
       <div className="acciones pie">
         <label className="btn principal" aria-disabled={!!procesando}>
           {procesando ?? 'Cargar mapa'}
-          <input type="file" accept=".tif,.tiff,.pdf,.kmz,.kml,application/pdf,image/tiff,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml" multiple className="oculto" onChange={cargar} disabled={!!procesando} />
+          <input type="file" accept=".tif,.tiff,.pdf,.kmz,.kml,application/pdf,image/tiff,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml" multiple className="oculto" onChange={(e) => ocupado(() => cargar(e))} disabled={!!procesando} />
         </label>
       </div>
     </div>
